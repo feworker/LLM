@@ -1,0 +1,2303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>预训练与分布式并行：万卡级大模型训练系统架构与核心原理图解</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d4ed8'/%3E%3Cpath d='M7 11.5L16 7l9 4.5-9 4.5-9-4.5z' fill='%23fff'/%3E%3Cpath d='M7 16.5l9 4.5 9-4.5M7 21l9 4.5 9-4.5' fill='none' stroke='%2393c5fd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        if (window.self === window.top) {
+          document.documentElement.classList.add('is-standalone');
+          var saved = localStorage.getItem('maas-handbook-theme');
+          if (saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.setAttribute('data-theme', 'dark');
+          }
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --ui-bg: var(--background, #f8fafc);
+      --ui-fg: var(--foreground, #0f172a);
+      --ui-card: var(--card, #ffffff);
+      --ui-card-fg: var(--card-foreground, #0f172a);
+      --ui-muted: var(--muted, #f1f5f9);
+      --ui-muted-fg: var(--muted-foreground, #475569);
+      --ui-border: var(--border, #e2e8f0);
+      --ui-accent: var(--accent, #eff6ff);
+      --ui-accent-fg: var(--accent-foreground, #1d4ed8);
+      --ui-primary: var(--primary, #1d4ed8);
+      --ui-radius: var(--radius, 8px);
+      --ui-font-sans: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif);
+      --ui-font-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+
+      --c-blue: var(--chart-1, #2563eb);
+      --c-teal: var(--chart-2, #0d9488);
+      --c-amber: var(--chart-3, #d97706);
+      --c-violet: var(--chart-4, #7c3aed);
+      --c-rose: var(--chart-5, #e11d48);
+
+      --tint-blue: rgba(37, 99, 235, 0.10);
+      --tint-teal: rgba(13, 148, 136, 0.10);
+      --tint-amber: rgba(217, 119, 6, 0.11);
+      --tint-violet: rgba(124, 58, 237, 0.10);
+      --tint-rose: rgba(225, 29, 72, 0.10);
+      --tint-slate: rgba(100, 116, 139, 0.08);
+      --svg-canvas: #fafcff;
+    }
+
+    html.is-standalone[data-theme="dark"] {
+      --ui-bg: #0b1120;
+      --ui-fg: #e2e8f0;
+      --ui-card: #111827;
+      --ui-card-fg: #f1f5f9;
+      --ui-muted: #1e293b;
+      --ui-muted-fg: #94a3b8;
+      --ui-border: #1f2937;
+      --ui-accent: rgba(59, 130, 246, 0.18);
+      --ui-accent-fg: #93c5fd;
+      --ui-primary: #3b82f6;
+      --c-blue: #60a5fa;
+      --c-teal: #2dd4bf;
+      --c-amber: #fbbf24;
+      --c-violet: #a78bfa;
+      --c-rose: #fb7185;
+      --tint-blue: rgba(96, 165, 250, 0.14);
+      --tint-teal: rgba(45, 212, 191, 0.14);
+      --tint-amber: rgba(251, 191, 36, 0.14);
+      --tint-violet: rgba(167, 139, 250, 0.14);
+      --tint-rose: rgba(251, 113, 133, 0.14);
+      --tint-slate: rgba(148, 163, 184, 0.10);
+      --svg-canvas: #0f172a;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--ui-bg);
+      color: var(--ui-fg);
+      font-family: var(--ui-font-sans);
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      scroll-behavior: smooth;
+    }
+
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+    }
+    *::-webkit-scrollbar { width: 6px; height: 6px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+
+    .book-layout {
+      width: 100%;
+      overflow-x: clip;
+    }
+    .toc-sidebar {
+      display: none;
+    }
+    html.is-standalone .book-layout {
+      width: 100%;
+      max-width: 1680px;
+      margin: 0 auto;
+      padding: clamp(14px, 1.8vw, 26px) clamp(14px, 2.6vw, 36px) 64px;
+      display: grid;
+      grid-template-columns: clamp(206px, 16vw, 248px) minmax(0, 1fr);
+      gap: clamp(16px, 2vw, 28px);
+      align-items: start;
+    }
+    html.is-standalone .toc-sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: sticky;
+      top: 16px;
+      max-height: calc(100dvh - 32px);
+      overflow-y: auto;
+      background: var(--ui-card);
+      border: 1px solid var(--ui-border);
+      border-radius: var(--ui-radius);
+      padding: 14px 12px;
+    }
+    .toc-brand {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ui-card-fg);
+      padding: 0 6px 8px;
+      border-bottom: 1px solid var(--ui-border);
+      line-height: 1.35;
+    }
+    .toc-brand span {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ui-muted-fg);
+      margin-top: 2px;
+    }
+    .toc-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .toc-link {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ui-muted-fg);
+      text-decoration: none;
+      transition: background 0.14s, color 0.14s;
+    }
+    .toc-link:hover, .toc-link.is-active {
+      background: var(--ui-accent);
+      color: var(--ui-accent-fg);
+    }
+    .toc-num {
+      font-family: var(--ui-font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      opacity: 0.75;
+      width: 16px;
+      flex-shrink: 0;
+    }
+    .toc-sub-group {
+      padding-left: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      margin: 1px 0 4px;
+    }
+    .toc-sub {
+      font-size: 11.5px;
+      color: var(--ui-muted-fg);
+      text-decoration: none;
+      padding: 3px 6px;
+      border-radius: 5px;
+      transition: background 0.14s, color 0.14s;
+    }
+    .toc-sub:hover, .toc-sub.is-active {
+      background: var(--ui-accent);
+      color: var(--ui-accent-fg);
+    }
+    .toc-tools {
+      display: flex;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--ui-border);
+    }
+    .btn-mini {
+      flex: 1;
+      height: 27px;
+      border: 1px solid var(--ui-border);
+      border-radius: 6px;
+      background: var(--ui-card);
+      color: var(--ui-fg);
+      font-size: 11.5px;
+      font-family: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.14s, color 0.14s;
+    }
+    .btn-mini:hover {
+      background: var(--ui-accent);
+      color: var(--ui-accent-fg);
+    }
+
+    .main-col {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: clamp(14px, 1.6vw, 22px);
+      container-type: inline-size;
+      container-name: main;
+    }
+
+    .hero {
+      padding: clamp(14px, 1.8vw, 22px) clamp(14px, 2vw, 24px);
+      background: var(--ui-card);
+      border: 1px solid var(--ui-border);
+      border-radius: var(--ui-radius);
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--ui-font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 3px 8px;
+      border-radius: 5px;
+      background: var(--tint-blue);
+      color: var(--c-blue);
+      margin-bottom: 8px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: clamp(18px, 1.7vw, 24px);
+      line-height: 1.3;
+      font-weight: 700;
+      color: var(--ui-card-fg);
+    }
+    .hero-lead {
+      margin: 0 0 14px;
+      font-size: 13.5px;
+      color: var(--ui-muted-fg);
+      max-width: 96ch;
+    }
+    .hero-lead strong { color: var(--ui-fg); font-weight: 600; }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .kpi-item {
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: var(--tint-slate);
+    }
+    .kpi-label {
+      font-size: 11.5px;
+      color: var(--ui-muted-fg);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 2px;
+    }
+    .kpi-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+    .kpi-val { font-size: 13.5px; font-weight: 700; color: var(--ui-card-fg); }
+    .kpi-sub { font-size: 11.5px; color: var(--ui-muted-fg); margin-top: 2px; }
+
+    .chapter {
+      background: var(--ui-card);
+      border: 1px solid var(--ui-border);
+      border-radius: var(--ui-radius);
+      padding: clamp(14px, 1.6vw, 22px) clamp(14px, 1.8vw, 24px);
+      scroll-margin-top: 16px;
+    }
+    .ch-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--ui-border);
+    }
+    .ch-title-wrap { display: flex; align-items: center; gap: 10px; }
+    .ch-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      font-family: var(--ui-font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .ch-title { margin: 0; font-size: 16.5px; font-weight: 700; color: var(--ui-card-fg); line-height: 1.3; }
+    .ch-sub { font-size: 12px; color: var(--ui-muted-fg); margin-top: 2px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .p-blue { background: var(--tint-blue); color: var(--c-blue); }
+    .p-teal { background: var(--tint-teal); color: var(--c-teal); }
+    .p-amber { background: var(--tint-amber); color: var(--c-amber); }
+    .p-violet { background: var(--tint-violet); color: var(--c-violet); }
+    .p-rose { background: var(--tint-rose); color: var(--c-rose); }
+
+    .visual-block {
+      margin-bottom: 18px;
+      padding-bottom: 18px;
+      border-bottom: 1px dashed var(--ui-border);
+      scroll-margin-top: 16px;
+    }
+    .visual-block:last-of-type {
+      margin-bottom: 0;
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+    .vb-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .vb-title-group { display: flex; align-items: center; gap: 8px; }
+    .vb-code {
+      font-family: var(--ui-font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--tint-slate);
+      color: var(--c-blue);
+    }
+    .vb-title { margin: 0; font-size: 14.5px; font-weight: 700; color: var(--ui-card-fg); }
+    .vb-caption { font-size: 12px; color: var(--ui-muted-fg); }
+
+    .svg-frame {
+      background: var(--svg-canvas);
+      border: 1px solid var(--ui-border);
+      border-radius: 7px;
+      padding: clamp(8px, 1.2vw, 14px);
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin-bottom: 10px;
+    }
+    .svg-frame svg {
+      display: block;
+      width: 100%;
+      min-width: 620px;
+      max-width: 1160px;
+      margin: 0 auto;
+      height: auto;
+    }
+
+    .s-h { font-family: var(--ui-font-sans); font-weight: 700; font-size: 12.5px; fill: var(--ui-card-fg); }
+    .s-m { font-family: var(--ui-font-sans); font-weight: 600; font-size: 11.5px; fill: var(--ui-card-fg); }
+    .s-t { font-family: var(--ui-font-sans); font-size: 11px; fill: var(--ui-muted-fg); }
+    .s-tag { font-family: var(--ui-font-mono); font-weight: 700; font-size: 10.5px; }
+    .s-line { stroke: var(--ui-border); stroke-width: 1.5; fill: none; }
+
+    .formula-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 10px;
+    }
+    .formula-card {
+      padding: 8px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--ui-border);
+      background: var(--ui-card);
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--ui-muted-fg);
+    }
+    .formula-eq {
+      font-family: var(--ui-font-mono);
+      font-size: 11.8px;
+      font-weight: 700;
+      color: var(--c-blue);
+      margin: 2px 0 3px;
+      word-break: break-word;
+    }
+
+    .takeaway-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+    }
+    .takeaway-row.cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .tk-card {
+      padding: 9px 11px;
+      border-radius: 6px;
+      background: var(--tint-slate);
+      font-size: 12.3px;
+      line-height: 1.55;
+      color: var(--ui-muted-fg);
+    }
+    .tk-card strong { color: var(--ui-card-fg); font-weight: 600; }
+    .tk-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+    .k-pain { color: var(--c-rose); }
+    .k-mech { color: var(--c-blue); }
+    .k-trade { color: var(--c-teal); }
+    .k-num { color: var(--c-amber); }
+
+    .probe-bar {
+      margin-top: 14px;
+      padding: 9px 12px;
+      border-radius: 6px;
+      background: var(--ui-accent);
+      font-size: 12.5px;
+      color: var(--ui-card-fg);
+      line-height: 1.55;
+    }
+    .probe-bar b { color: var(--ui-accent-fg); }
+
+    .table-wrap {
+      border: 1px solid var(--ui-border);
+      border-radius: 7px;
+      overflow-x: auto;
+      margin-top: 14px;
+      margin-bottom: 14px;
+    }
+    table.matrix {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 640px;
+      font-size: 12.5px;
+    }
+    table.matrix th {
+      text-align: left;
+      padding: 9px 12px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ui-muted-fg);
+      background: var(--tint-slate);
+      border-bottom: 1px solid var(--ui-border);
+      white-space: nowrap;
+    }
+    table.matrix td {
+      padding: 10px 12px;
+      vertical-align: top;
+      border-bottom: 1px solid var(--ui-border);
+      color: var(--ui-fg);
+      line-height: 1.55;
+    }
+    table.matrix tr:last-child td { border-bottom: none; }
+
+    .qa-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .qa-item {
+      border: 1px solid var(--ui-border);
+      border-radius: 7px;
+      padding: 13px 14px;
+      background: var(--ui-card);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .qa-q {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ui-card-fg);
+      line-height: 1.45;
+    }
+    .qa-steps {
+      margin: 0;
+      padding-left: 17px;
+      font-size: 12.3px;
+      color: var(--ui-muted-fg);
+      line-height: 1.58;
+    }
+    .qa-steps li { margin-bottom: 4px; }
+    .qa-steps strong { color: var(--ui-card-fg); }
+    .qa-win {
+      margin-top: auto;
+      padding: 6px 9px;
+      border-radius: 5px;
+      background: var(--ui-accent);
+      font-size: 11.8px;
+      color: var(--ui-card-fg);
+    }
+    .qa-win b { color: var(--ui-accent-fg); }
+
+    code.ic {
+      font-family: var(--ui-font-mono);
+      font-size: 11.5px;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: var(--ui-muted);
+      color: var(--ui-card-fg);
+    }
+
+    @container main (min-width: 1160px) {
+      .qa-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @container main (max-width: 740px) {
+      .takeaway-row,
+      .formula-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @container main (max-width: 680px) {
+      .kpi-strip,
+      .qa-grid {
+        grid-template-columns: 1fr;
+      }
+      .svg-frame::after {
+        content: "← 左右滑动查看完整原理图 →";
+        display: block;
+        text-align: center;
+        font-size: 11px;
+        color: var(--ui-muted-fg);
+        margin-top: 6px;
+      }
+    }
+
+    @container main (max-width: 560px) {
+      .takeaway-row,
+      .takeaway-row.cols-2,
+      .formula-strip {
+        grid-template-columns: 1fr;
+      }
+      .table-wrap {
+        border: none;
+        overflow-x: visible;
+      }
+      table.matrix {
+        min-width: 0;
+        display: block;
+      }
+      table.matrix thead {
+        display: none;
+      }
+      table.matrix tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      table.matrix tr {
+        display: block;
+        border: 1px solid var(--ui-border);
+        border-radius: 7px;
+        padding: 10px 12px;
+        background: var(--ui-card);
+      }
+      table.matrix td {
+        display: block;
+        padding: 4px 0;
+        border-bottom: none;
+      }
+      table.matrix td[data-label]::before {
+        content: attr(data-label) "：";
+        font-weight: 600;
+        color: var(--ui-muted-fg);
+        font-size: 11.5px;
+      }
+    }
+
+    @media (max-width: 1024px) {
+      html.is-standalone .book-layout {
+        grid-template-columns: 1fr;
+        padding: 10px 14px 48px;
+        gap: 14px;
+      }
+      html.is-standalone .toc-sidebar {
+        position: sticky;
+        top: 8px;
+        z-index: 30;
+        max-height: none;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      }
+      .toc-brand,
+      .toc-sub-group {
+        display: none;
+      }
+      .toc-nav {
+        flex: 1;
+        min-width: 0;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        gap: 4px;
+        padding-bottom: 1px;
+      }
+      .toc-link {
+        white-space: nowrap;
+        flex-shrink: 0;
+        padding: 5px 8px;
+      }
+      .toc-tools {
+        flex-shrink: 0;
+        padding-top: 0;
+        border-top: none;
+        padding-left: 8px;
+        border-left: 1px solid var(--ui-border);
+      }
+      .btn-mini {
+        flex: none;
+        padding: 0 8px;
+      }
+      .chapter, .visual-block {
+        scroll-margin-top: 66px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .toc-tools {
+        display: none;
+      }
+      .ch-title {
+        font-size: 15px;
+      }
+      .vb-title {
+        font-size: 13.5px;
+      }
+    }
+
+    @media print {
+      html, body { background: #fff !important; color: #0f172a !important; font-size: 10pt; }
+      .toc-sidebar { display: none !important; }
+      html.is-standalone .book-layout { display: block !important; max-width: none !important; padding: 0 !important; }
+      .chapter, .visual-block, .qa-item, .hero { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="book-layout">
+    <!-- Left Sticky TOC (Standalone Browser Mode) -->
+    <aside class="toc-sidebar" aria-label="章节目录">
+      <div class="toc-brand">
+        <a href="../../index.html" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--c-blue);text-decoration:none;margin-bottom:5px;">← 返回 LLM 专题库</a>
+        <div>预训练与分布式并行</div>
+        <span>万卡级大模型训练系统原理图解</span>
+      </div>
+      <nav class="toc-nav">
+        <a class="toc-link is-active" href="#ch0"><span class="toc-num">00</span>四层全景架构</a>
+        <a class="toc-link" href="#ch1"><span class="toc-num">01</span>显存与算力预算</a>
+        <a class="toc-link" href="#ch2"><span class="toc-num">02</span>5D 分布式并行核心</a>
+        <div class="toc-sub-group">
+          <a class="toc-sub" href="#v2a">2A · ZeRO-1/2/3 与 FSDP</a>
+          <a class="toc-sub" href="#v2b">2B · TP + SP 算子切分</a>
+          <a class="toc-sub" href="#v2c">2C · PP 流水线气泡消除</a>
+          <a class="toc-sub" href="#v2d">2D · CP 长序列并行对比</a>
+          <a class="toc-sub" href="#v2e">2E · MoE EP 路由与均衡</a>
+        </div>
+        <a class="toc-link" href="#ch3"><span class="toc-num">03</span>重叠、FP8 与显存墙</a>
+        <div class="toc-sub-group">
+          <a class="toc-sub" href="#v3a">3A · 计算通信深度重叠</a>
+          <a class="toc-sub" href="#v3b">3B · FP8 细粒度 Scaling</a>
+          <a class="toc-sub" href="#v3c">3C · 重计算与 FlashAttn</a>
+        </div>
+        <a class="toc-link" href="#ch4"><span class="toc-num">04</span>拓扑映射与集合通信</a>
+        <a class="toc-link" href="#ch5"><span class="toc-num">05</span>容错、快照与稳定性</a>
+        <a class="toc-link" href="#ch6"><span class="toc-num">06</span>选型矩阵与工程 FAQ</a>
+      </nav>
+      <div class="toc-tools">
+        <button type="button" class="btn-mini" id="themeToggle">深色模式</button>
+        <button type="button" class="btn-mini" onclick="window.print()">打印 PDF</button>
+      </div>
+    </aside>
+
+    <!-- Main Visual Book Content -->
+    <main class="main-col">
+      <!-- Hero -->
+      <section class="hero">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <span class="eyebrow" style="margin-bottom:0;">TOPIC 02 · 预训练与分布式并行</span>
+          <a href="../../index.html" style="font-size:12px;font-weight:600;color:var(--c-blue);text-decoration:none;">← LLM 专题首页</a>
+        </div>
+        <h1>预训练与分布式并行：万卡级大模型训练系统架构与核心原理图解</h1>
+        <p class="hero-lead">
+          面向万亿级 Token、万卡集群规模的大模型预训练系统工程参考：全文 <strong>12 张核心机制原理图</strong>，从显存 16B/param 物理账本与 Scaling Law 算力预算出发，系统拆解 <strong>5D 并行（ZeRO/FSDP、TP+SP、PP、CP、EP）</strong>、计算通信深度重叠、FP8 细粒度量化训练、选择性重计算与 FlashAttention、硬件拓扑感知通信映射，以及万卡容错与数值稳定性闭环。
+        </p>
+        <div class="kpi-strip">
+          <div class="kpi-item">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--c-blue);"></span>训练总耗时账本</div>
+            <div class="kpi-val">6·N·D ÷ (卡数 × 峰值算力 × MFU × ETTR)</div>
+            <div class="kpi-sub">5D 并行与重叠抬高 MFU，容错自愈抬高 ETTR</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--c-teal);"></span>带宽层级亲和映射</div>
+            <div class="kpi-val">机内 NVLink (TP/SP) × 机间 RDMA (EP/PP/CP/DP)</div>
+            <div class="kpi-sub">按集合通信频次与字节量严丝合缝绑定物理互联域</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--c-amber);"></span>万卡工程底线</div>
+            <div class="kpi-val">MFU 45%~55% · ETTR ≥ 95% · 零静默发散</div>
+            <div class="kpi-sub">异步三级快照分钟级续训 + QK-Norm/Z-Loss 稳定闭环</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 0: 4-LAYER ARCHITECTURE -->
+      <section class="chapter" id="ch0">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-blue">00</span>
+            <div>
+              <h2 class="ch-title">万卡级大模型预训练系统四层全景架构</h2>
+              <div class="ch-sub">自底向上打通硬件互联拓扑、5D 并行通信引擎、算子显存精度优化与万卡弹性容错编排</div>
+            </div>
+          </div>
+          <span class="pill p-blue">图 01 · 全局骨架</span>
+        </div>
+
+        <div class="svg-frame">
+          <svg viewBox="0 0 860 328" role="img" aria-label="万卡级大模型预训练系统四层全景架构图">
+            <!-- Top workload bar -->
+            <rect x="8" y="8" width="630" height="42" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+            <text x="20" y="25" class="s-tag" fill="var(--c-violet)">PRETRAINING WORKLOADS 训练任务形态</text>
+            <text x="20" y="41" class="s-t">Dense 70B~400B · Sparse MoE 671B~2T · 128K~1M 长上下文续训 · 原生多模态联合预训练</text>
+
+            <path class="s-line" d="M 323 50 L 323 64" />
+            <polygon points="319,61 327,61 323,67" fill="var(--ui-muted-fg)" />
+
+            <!-- L4: Cluster Orchestration & Fault Tolerance -->
+            <rect x="8" y="68" width="484" height="54" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.45" />
+            <text x="20" y="89" class="s-h">L4 · 集群编排与弹性容错层（Orchestration &amp; Resilience）</text>
+            <text x="20" y="108" class="s-t">拓扑感知 Gang 调度 · 异步三级 Checkpoint · 故障热替换与分钟级断点续训</text>
+            <rect x="502" y="68" width="136" height="54" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="514" y="89" class="s-m">核心目标</text>
+            <text x="514" y="108" class="s-t">ETTR ≥ 95%</text>
+
+            <path class="s-line" d="M 250 122 L 250 134" />
+            <polygon points="246,131 254,131 250,137" fill="var(--ui-muted-fg)" />
+
+            <!-- L3: Operator, Precision & Memory Optimization -->
+            <rect x="8" y="138" width="484" height="54" rx="6" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-opacity="0.45" />
+            <text x="20" y="159" class="s-h">L3 · 算子、精度与显存优化层（Kernels &amp; Memory）</text>
+            <text x="20" y="178" class="s-t">FP8 Block-wise Scaling · FlashAttention-3 · 选择性重计算 · DualPipe/TBO 重叠</text>
+            <rect x="502" y="138" width="136" height="54" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="514" y="159" class="s-m">核心目标</text>
+            <text x="514" y="178" class="s-t">压显存 · 提单卡算效</text>
+
+            <path class="s-line" d="M 250 192 L 250 204" />
+            <polygon points="246,201 254,201 250,207" fill="var(--ui-muted-fg)" />
+
+            <!-- L2: Collective Comm & 5D Parallel Engine -->
+            <rect x="8" y="208" width="484" height="54" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.45" />
+            <text x="20" y="229" class="s-h">L2 · 集合通信与 5D 并行引擎层（NCCL / Megatron / FSDP）</text>
+            <text x="20" y="248" class="s-t">ZeRO/FSDP · TP+SP · 1F1B/DualPipe PP · Ring/Ulysses CP · MoE EP + DeepEP</text>
+            <rect x="502" y="208" width="136" height="54" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="514" y="229" class="s-m">核心目标</text>
+            <text x="514" y="248" class="s-t">线性扩展 · 藏通信</text>
+
+            <path class="s-line" d="M 250 262 L 250 274" />
+            <polygon points="246,271 254,271 250,277" fill="var(--ui-muted-fg)" />
+
+            <!-- L1: Compute & Interconnect Hardware -->
+            <rect x="8" y="278" width="484" height="42" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+            <text x="20" y="296" class="s-h">L1 · 算力与互联硬件层（Compute &amp; Fabric）</text>
+            <text x="20" y="311" class="s-t">GPU HBM3e + NVLink/NVSwitch · 400G/800G IB/RoCEv2 Fat-Tree · 高吞吐并存</text>
+            <rect x="502" y="278" width="136" height="42" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="514" y="296" class="s-m">物理边界</text>
+            <text x="514" y="311" class="s-t">带宽阶梯 10×~20×</text>
+
+            <!-- Right Cross-cutting Pillar -->
+            <rect x="654" y="8" width="198" height="312" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.45" />
+            <text x="668" y="30" class="s-tag" fill="var(--c-rose)">CROSS-CUTTING 纵贯守护</text>
+            <text x="668" y="48" class="s-h">观测 · 慢卡 · 数值稳定</text>
+            <line x1="668" y1="60" x2="838" y2="60" stroke="var(--c-rose)" stroke-opacity="0.25" />
+
+            <text x="668" y="82" class="s-m">1. MFU / Step-Time 剖析</text>
+            <text x="668" y="98" class="s-t">GEMM / Attn / Comm 占比</text>
+            <text x="668" y="113" class="s-t">实时定位 Bubble 与暴露通信</text>
+
+            <text x="668" y="142" class="s-m">2. 硬件健康与慢卡探测</text>
+            <text x="668" y="158" class="s-t">Xid / HBM ECC / 光模块 CRC</text>
+            <text x="668" y="173" class="s-t">NCCL Flight Recorder 抓短板</text>
+
+            <text x="668" y="202" class="s-m">3. 数值稳定性闭环</text>
+            <text x="668" y="218" class="s-t">Loss Spike / Grad Norm 监控</text>
+            <text x="668" y="233" class="s-t">QK-Norm / Z-Loss / 自动回滚</text>
+
+            <rect x="668" y="268" width="170" height="38" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="678" y="285" class="s-tag" fill="var(--ui-card-fg)">统一指标：Effective MFU</text>
+            <text x="678" y="299" class="s-t">= Step MFU × 有效率 ETTR</text>
+
+            <!-- Dashed cross links -->
+            <path class="s-line" d="M 638 95 L 654 95 M 638 165 L 654 165 M 638 235 L 654 235 M 638 299 L 654 299" stroke-dasharray="3 2" />
+          </svg>
+        </div>
+
+        <div class="takeaway-row">
+          <div class="tk-card"><div class="tk-kicker k-pain">系统耦合的核心矛盾</div>大模型预训练是<strong>强同步集合计算（Bulk Synchronous Parallel）</strong>：万卡中只要有 1 张卡变慢或掉线，其余 9,999 张卡都会在 All-Reduce / All-to-All 屏障前停等。</div>
+          <div class="tk-card"><div class="tk-kicker k-mech">四层解耦设计原则</div>将<strong>并行切分（L2）</strong>与<strong>硬件拓扑（L1）</strong>对齐、将<strong>单卡显存/精度优化（L3）</strong>与<strong>集群容错快照（L4）</strong>协同，避免单一层优化引发另一层通信雪崩。</div>
+          <div class="tk-card"><div class="tk-kicker k-num">全局验收口径</div>单步 MFU 高不等于训练快；真实吞吐由 <strong>Effective MFU = 单步 MFU × ETTR（有效运行时间占比）</strong> 决定，涵盖故障重启、慢卡拖尾与 Checkpoint 损耗。</div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 1: MEMORY & COMPUTE BUDGET -->
+      <section class="chapter" id="ch1">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-blue">01</span>
+            <div>
+              <h2 class="ch-title">第一性原理：显存占用账本、Scaling Law 与 MFU 瓶颈拆解</h2>
+              <div class="ch-sub">为什么 70B 参数单靠 BF16 权重只有 140GB，但完整训练态却需要超过 1.1TB 显存？</div>
+            </div>
+          </div>
+          <span class="pill p-blue">图 02 · 物理账本</span>
+        </div>
+
+        <div class="visual-block" id="v1a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 02</span>
+              <h3 class="vb-title">显存占用（16B/Param + 激活值）与算力预算（Scaling Law &amp; MFU 瀑布）</h3>
+            </div>
+            <span class="vb-caption">左：AdamW 混合精度状态与激活值显存拆解 · 右：从硬件峰值到真实 MFU 的损耗瀑布</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 286" role="img" aria-label="混合精度显存 16B 每参数拆解与 MFU 算力利用率瀑布图">
+              <!-- Left Panel: Memory Breakdown -->
+              <rect x="8" y="8" width="438" height="270" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="30" class="s-h">① 模型状态显存：AdamW 混合精度经典 16Ψ Bytes 拆解</text>
+              <text x="20" y="46" class="s-t">以参数量 Ψ 为单位（例：70B 模型仅静态状态即占 1.12 TB，远超单卡 80GB HBM）</text>
+
+              <!-- Stacked horizontal bar for 16B -->
+              <rect x="20" y="60" width="52" height="38" rx="4" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="27" y="76" class="s-tag" fill="var(--c-blue)">2Ψ</text>
+              <text x="25" y="91" class="s-t">BF16 W</text>
+
+              <rect x="76" y="60" width="52" height="38" rx="4" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="83" y="76" class="s-tag" fill="var(--c-teal)">2Ψ</text>
+              <text x="81" y="91" class="s-t">BF16 G</text>
+
+              <rect x="132" y="60" width="96" height="38" rx="4" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="155" y="76" class="s-tag" fill="var(--c-amber)">4Ψ (FP32)</text>
+              <text x="142" y="91" class="s-t">Master Weight</text>
+
+              <rect x="232" y="60" width="98" height="38" rx="4" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="256" y="76" class="s-tag" fill="var(--c-violet)">4Ψ (FP32)</text>
+              <text x="242" y="91" class="s-t">Adam 一阶矩 m</text>
+
+              <rect x="334" y="60" width="98" height="38" rx="4" fill="var(--tint-rose)" stroke="var(--c-rose)" />
+              <text x="358" y="76" class="s-tag" fill="var(--c-rose)">4Ψ (FP32)</text>
+              <text x="344" y="91" class="s-t">Adam 二阶矩 v</text>
+
+              <!-- Brackets under bar -->
+              <path d="M 20 104 L 20 110 L 128 110 L 128 104" fill="none" stroke="var(--c-blue)" stroke-width="1.3" />
+              <text x="30" y="123" class="s-tag" fill="var(--c-blue)">前反向态 4Ψ</text>
+              <path d="M 132 104 L 132 110 L 432 110 L 432 104" fill="none" stroke="var(--c-violet)" stroke-width="1.3" />
+              <text x="206" y="123" class="s-tag" fill="var(--c-violet)">优化器状态 12Ψ（占静态显存 75%）</text>
+
+              <!-- FP8 note -->
+              <rect x="20" y="134" width="412" height="34" rx="5" fill="var(--tint-teal)" />
+              <text x="30" y="149" class="s-m" fill="var(--c-teal)">FP8 训练压缩：工作权重可降至 1Ψ，但 FP32 主权重与优化器仍占 12Ψ</text>
+              <text x="30" y="163" class="s-t">（主权重保留 FP32 避免小学习率更新时发生低精度舍入下溢）</text>
+
+              <!-- Activation Memory box -->
+              <rect x="20" y="178" width="412" height="88" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="30" y="196" class="s-m">② 动态激活值显存（随 Batch Size b 与序列长度 s 剧烈膨胀）</text>
+              <text x="30" y="214" class="s-tag" fill="var(--c-rose)">标准层：M_act ≈ s·b·h·L · (34 + 5·a·s / h)  Bytes</text>
+              <text x="30" y="232" class="s-t">• 无 SP/重计算时，Attention softmax 的 5·a·s/h 项随 s² 爆炸</text>
+              <text x="30" y="247" class="s-t">• 叠加 TP+SP (÷t) + FlashAttn + 选择性重计算 → 降至 ≈ s·b·h·L·(10/t)</text>
+              <text x="30" y="261" class="s-t">• 余量需为 NCCL 通信 Buffer、梯度 Bucket 与 CUDA 显存碎片预留 10%~15%</text>
+
+              <!-- Right Panel: Scaling Law & MFU Waterfall -->
+              <rect x="460" y="8" width="392" height="270" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="472" y="30" class="s-h">② 算力预算与 MFU / HFU 损耗瀑布</text>
+              <text x="472" y="46" class="s-t">C ≈ 6·N·D（Dense）｜ MoE 按激活参 N_act：C ≈ 6·N_act·D</text>
+
+              <!-- Waterfall bars -->
+              <!-- Peak 100% -->
+              <text x="472" y="75" class="s-t">峰值算力 100%</text>
+              <rect x="564" y="62" width="246" height="18" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="816" y="75" class="s-tag" fill="var(--c-blue)">100%</text>
+
+              <!-- Kernel & Memory bound loss -->
+              <text x="472" y="103" class="s-t">算子/访存损耗</text>
+              <rect x="752" y="90" width="58" height="18" rx="3" fill="var(--tint-rose)" stroke="var(--c-rose)" />
+              <text x="760" y="103" class="s-tag" fill="var(--c-rose)">−22%</text>
+              <line x1="752" y1="80" x2="752" y2="118" stroke="var(--ui-border)" stroke-dasharray="2 2" />
+
+              <!-- Recompute overhead (HFU vs MFU) -->
+              <text x="472" y="131" class="s-t">重计算 (HFU−MFU)</text>
+              <rect x="716" y="118" width="36" height="18" rx="3" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="720" y="131" class="s-tag" fill="var(--c-amber)">−12%</text>
+              <line x1="716" y1="108" x2="716" y2="146" stroke="var(--ui-border)" stroke-dasharray="2 2" />
+
+              <!-- Comm + PP Bubble -->
+              <text x="472" y="159" class="s-t">通信暴露+PP气泡</text>
+              <rect x="678" y="146" width="38" height="18" rx="3" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="682" y="159" class="s-tag" fill="var(--c-violet)">−14%</text>
+              <line x1="678" y1="136" x2="678" y2="174" stroke="var(--ui-border)" stroke-dasharray="2 2" />
+
+              <!-- Realized MFU -->
+              <text x="472" y="187" class="s-m" fill="var(--c-teal)">实得 MFU</text>
+              <rect x="564" y="174" width="114" height="20" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.6" />
+              <text x="586" y="188" class="s-tag" fill="var(--c-teal)">45%~55%</text>
+              <text x="686" y="188" class="s-t">（HFU ≈ 55%~65%）</text>
+
+              <!-- Formula summary box -->
+              <rect x="472" y="206" width="368" height="60" rx="5" fill="var(--tint-blue)" />
+              <text x="482" y="223" class="s-tag" fill="var(--c-blue)">MFU = (6 · N · Tokens/sec) / (N_gpu · Peak_FLOPS)</text>
+              <text x="482" y="240" class="s-t">• HFU 计入重计算的前向 FLOPs（8·N·D），衡量硬件算力饱和度</text>
+              <text x="482" y="255" class="s-t">• MFU 仅计有效模型 FLOPs（6·N·D），直接决定真实训练天数</text>
+            </svg>
+          </div>
+
+          <div class="formula-strip">
+            <div class="formula-card">
+              <div><strong>Chinchilla 与 Over-Training 算力公式</strong></div>
+              <div class="formula-eq">C ≈ 6 · N_active · D_tokens</div>
+              <div>前向 2ND + 反向对激活/权重各 2ND；推理友好型模型常将 D 推至 100×~200× N（如 15T Token 训 70B）。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>MFU vs HFU 核心区别</strong></div>
+              <div class="formula-eq">HFU = MFU × (1 + 重算比例/3)</div>
+              <div>全量重计算会让 HFU 虚高 33% 但 MFU 反降；选择性重计算以 6% 算力代价换 70% 激活节省，实现 MFU 最优。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>有效全局 Batch Size (GBS) 约束</strong></div>
+              <div class="formula-eq">GBS = MBS × GAS × DP_size</div>
+              <div>存在 Critical Batch Size 拐点：GBS 过大导致收敛效率衰减，需靠增大 TP/PP/CP 吸收万卡并行度而非盲扩 DP。</div>
+            </div>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">为什么必须 5D 并行</div>单张 80GB GPU 仅能装下约 3B~4B 的完整训练态；面对 70B~1T 参数与 128K 长序列，必须在参数、优化器、激活、序列与专家五个维度正交切分。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">MoE 的 MFU 特殊口径</div>MoE 训练按激活参数 <code class="ic">N_act</code> 计算理论 FLOPs（如 671B 总参仅激活 37B），但总权重与路由 All-to-All 通信极重，其真实 MFU 通常低于同算力 Dense 模型。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">显存换算力的黄金平衡</div>盲目追求大 Micro-Batch 会触发全量重计算拉低 MFU；最优策略是令单卡显存刚好维持在 85%~90% 且只开启选择性重计算。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 2: 5D PARALLELISM (5 BESPOKE DIAGRAMS) -->
+      <section class="chapter" id="ch2">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-teal">02</span>
+            <div>
+              <h2 class="ch-title">5D 分布式并行核心机制全景（5 大原理图解）</h2>
+              <div class="ch-sub">系统拆解 DP/ZeRO/FSDP、TP+SP、PP 流水线、CP 长序列并行与 MoE EP 专家并行的切分、通信量与演进</div>
+            </div>
+          </div>
+          <span class="pill p-teal">图 03 ~ 图 07 · 并行引擎</span>
+        </div>
+
+        <!-- SVG 03 (2A): ZeRO-1/2/3 & FSDP -->
+        <div class="visual-block" id="v2a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 03</span>
+              <h3 class="vb-title">数据并行演进：ZeRO-1 / 2 / 3 与 FSDP 状态分片流转</h3>
+            </div>
+            <span class="vb-caption">用 All-Gather + Reduce-Scatter 替代静态冗余，将 16Ψ 显存线性切分至 16Ψ / N_d</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 264" role="img" aria-label="ZeRO-1 2 3 与 FSDP 状态分片显存与通信流转对比图">
+              <!-- Left: Memory Sharding Comparison -->
+              <rect x="8" y="8" width="440" height="248" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="30" class="s-h">① 单卡模型状态显存对比（以 N_d = 64 张卡为例）</text>
+
+              <!-- Baseline DP -->
+              <text x="20" y="58" class="s-m">标准 DDP</text>
+              <rect x="108" y="44" width="38" height="22" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="118" y="59" class="s-tag" fill="var(--c-blue)">2Ψ</text>
+              <rect x="148" y="44" width="38" height="22" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="158" y="59" class="s-tag" fill="var(--c-teal)">2Ψ</text>
+              <rect x="188" y="44" width="166" height="22" rx="3" fill="var(--tint-violet)" stroke="var(--c-violet)" /><text x="228" y="59" class="s-tag" fill="var(--c-violet)">优化器 OS 12Ψ</text>
+              <text x="362" y="59" class="s-tag" fill="var(--c-rose)">16Ψ (1×)</text>
+
+              <!-- ZeRO-1 -->
+              <text x="20" y="96" class="s-m">ZeRO-1</text>
+              <rect x="108" y="82" width="38" height="22" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="118" y="97" class="s-tag" fill="var(--c-blue)">2Ψ</text>
+              <rect x="148" y="82" width="38" height="22" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="158" y="97" class="s-tag" fill="var(--c-teal)">2Ψ</text>
+              <rect x="188" y="82" width="22" height="22" rx="3" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <rect x="212" y="82" width="142" height="22" rx="3" fill="none" stroke="var(--ui-border)" stroke-dasharray="3 2" />
+              <text x="218" y="97" class="s-t">OS 分片 ÷N_d (省75%)</text>
+              <text x="362" y="97" class="s-tag" fill="var(--c-amber)">4.2Ψ (4×)</text>
+
+              <!-- ZeRO-2 -->
+              <text x="20" y="134" class="s-m">ZeRO-2</text>
+              <rect x="108" y="120" width="38" height="22" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="118" y="135" class="s-tag" fill="var(--c-blue)">2Ψ</text>
+              <rect x="148" y="120" width="14" height="22" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <rect x="164" y="120" width="190" height="22" rx="3" fill="none" stroke="var(--ui-border)" stroke-dasharray="3 2" />
+              <text x="174" y="135" class="s-t">OS + 梯度 G 均分片 ÷N_d</text>
+              <text x="362" y="135" class="s-tag" fill="var(--c-teal)">2.2Ψ (7×)</text>
+
+              <!-- ZeRO-3 / FSDP -->
+              <text x="20" y="172" class="s-m" fill="var(--c-blue)">ZeRO-3/FSDP</text>
+              <rect x="108" y="158" width="18" height="22" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.6" />
+              <rect x="128" y="158" width="226" height="22" rx="3" fill="none" stroke="var(--c-blue)" stroke-dasharray="3 2" />
+              <text x="140" y="173" class="s-t">参数 P + 梯度 G + 优化器 OS 全分片</text>
+              <text x="362" y="173" class="s-tag" fill="var(--c-blue)">0.25Ψ (64×)</text>
+
+              <!-- Comm Volume Comparison -->
+              <rect x="20" y="194" width="416" height="50" rx="5" fill="var(--tint-slate)" />
+              <text x="30" y="212" class="s-m">单步通信总量对比（All-Reduce = Reduce-Scatter + All-Gather = 2Ψ）</text>
+              <text x="30" y="232" class="s-tag" fill="var(--c-teal)">DDP / ZeRO-1 / ZeRO-2：2Ψ</text>
+              <text x="228" y="232" class="s-tag" fill="var(--c-amber)">ZeRO-3 / FSDP：3Ψ（多 1× 反向 AG）</text>
+
+              <!-- Right: ZeRO-3 / FSDP Execution Flow -->
+              <rect x="462" y="8" width="390" height="248" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="474" y="30" class="s-h">② ZeRO-3 / FSDP 逐层按需拉取与释放流转</text>
+
+              <!-- Forward Track -->
+              <text x="474" y="54" class="s-tag" fill="var(--c-blue)">FORWARD 前向传播（通信量 1Ψ）</text>
+              <rect x="474" y="62" width="106" height="44" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="484" y="80" class="s-m" fill="var(--c-blue)">All-Gather W_k</text>
+              <text x="484" y="96" class="s-t">异步预取第 k 层</text>
+
+              <path d="M 580 84 L 602 84" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="599,80 607,84 599,88" fill="var(--c-blue)" />
+
+              <rect x="608" y="62" width="104" height="44" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="618" y="80" class="s-m">前向 GEMM</text>
+              <text x="618" y="96" class="s-t">算完立弃完整 W</text>
+
+              <path d="M 712 84 L 734 84" stroke="var(--ui-muted-fg)" stroke-width="1.6" />
+              <polygon points="731,80 739,84 731,88" fill="var(--ui-muted-fg)" />
+
+              <rect x="740" y="62" width="100" height="44" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" stroke-dasharray="3 2" />
+              <text x="749" y="80" class="s-m">仅留 1/N_d 分片</text>
+              <text x="749" y="96" class="s-t">显存峰值极低</text>
+
+              <!-- Backward Track -->
+              <text x="474" y="130" class="s-tag" fill="var(--c-amber)">BACKWARD 反向传播（通信量 2Ψ = AG + RS）</text>
+              <rect x="474" y="138" width="106" height="44" rx="5" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="484" y="156" class="s-m" fill="var(--c-amber)">All-Gather W_k</text>
+              <text x="484" y="172" class="s-t">重聚权重算梯度</text>
+
+              <path d="M 580 160 L 602 160" stroke="var(--c-amber)" stroke-width="1.6" />
+              <polygon points="599,156 607,160 599,164" fill="var(--c-amber)" />
+
+              <rect x="608" y="138" width="104" height="44" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="618" y="156" class="s-m">反向 dX / dW</text>
+              <text x="618" y="172" class="s-t">立即释放完整 W</text>
+
+              <path d="M 712 160 L 734 160" stroke="var(--c-teal)" stroke-width="1.6" />
+              <polygon points="731,156 739,160 731,164" fill="var(--c-teal)" />
+
+              <rect x="736" y="138" width="106" height="44" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="743" y="156" class="s-m" fill="var(--c-teal)">Reduce-Scatter</text>
+              <text x="743" y="172" class="s-t">归约本地 G 分片</text>
+
+              <!-- HSDP hybrid note -->
+              <rect x="474" y="194" width="366" height="50" rx="5" fill="var(--tint-violet)" />
+              <text x="484" y="212" class="s-m" fill="var(--c-violet)">工程主流：HSDP / Distributed Optimizer 混合分片</text>
+              <text x="484" y="229" class="s-t">小域（单机/小岛）内跑 FSDP/ZeRO-3，跨域跑 DP 归约</text>
+              <text x="484" y="241" class="s-t">防万卡全网 All-Gather 粒度过碎导致通信延迟爆炸。</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-mech">ZeRO-1/2 的零通信增量</div>标准 DDP 的 All-Reduce 本质等于 <code class="ic">Reduce-Scatter + All-Gather</code>（共 2Ψ）；ZeRO-1/2 只是把两步拆到优化器更新前后执行，<strong>通信总量仍为 2Ψ</strong>。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">ZeRO-3/FSDP 的 1.5× 通信代价</div>反向阶段因前向已释放完整权重，必须再做一次 <code class="ic">All-Gather</code>（共 3Ψ）；在微批很小或跨机带宽不足时，额外 1Ψ 通信容易暴露为气泡。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">Megatron Distributed Optimizer</div>与 PP/TP 组合时常用 <strong>ZeRO-1 变体（仅切分 FP32 优化器 + 梯度归约）</strong>，保留完整 BF16 权重免除前向 All-Gather 延迟，稳定性与吞吐极佳。</div>
+          </div>
+        </div>
+
+        <!-- SVG 04 (2B): TP + SP -->
+        <div class="visual-block" id="v2b">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 04</span>
+              <h3 class="vb-title">Tensor Parallel (TP) + Sequence Parallel (SP) 算子级切分</h3>
+            </div>
+            <span class="vb-caption">单层矩阵按列/行切分 + LayerNorm/Dropout 序列切分，严格锁定在机内 NVLink 高带宽域</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 278" role="img" aria-label="Tensor Parallel 与 Sequence Parallel 算子级切分与 NVLink 边界图">
+              <!-- Outer NVLink Node Box -->
+              <rect x="8" y="8" width="844" height="262" rx="8" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-opacity="0.45" stroke-dasharray="5 3" />
+              <rect x="20" y="16" width="388" height="22" rx="4" fill="var(--tint-blue)" />
+              <text x="28" y="31" class="s-tag" fill="var(--c-blue)">NVLink / NVSwitch 机内高带宽边界（900~1800 GB/s · TP ≤ 8）</text>
+              <text x="424" y="31" class="s-t">每层 4 次通信（2×AG + 2×RS），严禁跨普通以太网/慢速 IB 切 TP</text>
+
+              <!-- Left: MLP Column + Row Parallel -->
+              <rect x="20" y="46" width="406" height="212" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="32" y="66" class="s-h">① MLP 块：Column Parallel → Row Parallel</text>
+
+              <!-- Input X (SP split) -->
+              <rect x="32" y="78" width="128" height="30" rx="4" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="40" y="97" class="s-tag" fill="var(--c-violet)">SP 输入 X [S/t, h]</text>
+
+              <path d="M 160 93 L 188 93" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="185,89 193,93 185,97" fill="var(--c-violet)" />
+
+              <!-- All-Gather g -->
+              <rect x="194" y="78" width="96" height="30" rx="4" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="204" y="97" class="s-tag" fill="var(--c-amber)">All-Gather</text>
+
+              <path d="M 290 93 L 316 93" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="313,89 321,93 313,97" fill="var(--c-blue)" />
+
+              <rect x="322" y="78" width="92" height="30" rx="4" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="330" y="97" class="s-tag" fill="var(--c-blue)">全序列 [S, h]</text>
+
+              <!-- Fork to GPU 0 and GPU 1 -->
+              <path d="M 368 108 L 368 122 L 120 122 L 120 132 M 368 122 L 320 122 L 320 132" stroke="var(--ui-muted-fg)" stroke-width="1.4" fill="none" />
+              <polygon points="116,129 124,129 120,135" fill="var(--ui-muted-fg)" />
+              <polygon points="316,129 324,129 320,135" fill="var(--ui-muted-fg)" />
+
+              <!-- GPU 0 Column -> SwiGLU -> Row -->
+              <rect x="32" y="136" width="182" height="58" rx="5" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="40" y="152" class="s-tag" fill="var(--c-blue)">GPU 0</text>
+              <text x="40" y="168" class="s-t">Col: X·A0 → SwiGLU（免通信）</text>
+              <text x="40" y="184" class="s-t">Row: Y0·B0 → 部分和 Z0</text>
+
+              <!-- GPU 1 Column -> SwiGLU -> Row -->
+              <rect x="226" y="136" width="188" height="58" rx="5" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="234" y="152" class="s-tag" fill="var(--c-teal)">GPU 1</text>
+              <text x="234" y="168" class="s-t">Col: X·A1 → SwiGLU（免通信）</text>
+              <text x="234" y="184" class="s-t">Row: Y1·B1 → 部分和 Z1</text>
+
+              <!-- Merge to Reduce-Scatter -->
+              <path d="M 120 194 L 120 206 L 320 206 L 320 194 M 220 206 L 220 216" stroke="var(--c-amber)" stroke-width="1.6" fill="none" />
+              <polygon points="216,213 224,213 220,219" fill="var(--c-amber)" />
+
+              <rect x="32" y="220" width="382" height="28" rx="4" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="42" y="238" class="s-tag" fill="var(--c-amber)">Reduce-Scatter (Z0+Z1) → SP 态 [S/t, h]（进 RMSNorm）</text>
+
+              <!-- Right: Attention Multi-Head TP + SP LayerNorm -->
+              <rect x="440" y="46" width="400" height="212" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="452" y="66" class="s-h">② Attention 多头切分 &amp; SP 序列并行省显存原理</text>
+
+              <!-- Attention QKV split -->
+              <rect x="452" y="78" width="182" height="66" rx="5" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="462" y="95" class="s-m" fill="var(--c-blue)">GPU 0 · Heads [0 .. H/t−1]</text>
+              <text x="462" y="111" class="s-t">Q0, K0, V0 独立按列切分</text>
+              <text x="462" y="126" class="s-t">本地 FlashAttn → O0·W_O0</text>
+              <text x="462" y="139" class="s-t">注：GQA 下需保证 n_kv ≥ t</text>
+
+              <rect x="646" y="78" width="182" height="66" rx="5" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="656" y="95" class="s-m" fill="var(--c-teal)">GPU 1 · Heads [H/t .. H−1]</text>
+              <text x="656" y="111" class="s-t">Q1, K1, V1 独立按列切分</text>
+              <text x="656" y="126" class="s-t">本地 FlashAttn → O1·W_O1</text>
+              <text x="656" y="139" class="s-t">若 n_kv &lt; t 则需复制 KV 头</text>
+
+              <!-- SP Region box -->
+              <rect x="452" y="156" width="376" height="92" rx="5" fill="var(--ui-card)" stroke="var(--c-violet)" stroke-opacity="0.6" />
+              <text x="464" y="175" class="s-m" fill="var(--c-violet)">SP 序列并行（Sequence Parallel）为何“零通信开销白赚显存”？</text>
+              <text x="464" y="193" class="s-t">• 纯 TP：层内做 All-Reduce，Norm/Dropout 激活全量重复</text>
+              <text x="464" y="209" class="s-t">• TP+SP：将 All-Reduce 拆为 <tspan font-weight="700" fill="var(--ui-card-fg)">RS（出 TP）+ AG（进 TP）</tspan></text>
+              <text x="464" y="225" class="s-tag" fill="var(--c-teal)">通信量完全等价：2·(t−1)/t · s·b·h  |  非 TP 区激活显存直降为 1/t</text>
+              <text x="464" y="241" class="s-t">• 反向自动对称：前向 AG 对应反向 RS，前向 RS 对应反向 AG</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">TP 切分的硬物理边界</div>TP 在每一层 Transformer 内部存在串行数据依赖，必须走 <strong>NVLink/NVSwitch 机内互联</strong>（通常 TP=2/4/8）；跨机开 TP16 会因 IB 带宽低 10× 导致 MFU 暴跌。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">GQA 与 TP 的约束关系</div>当采用 GQA（如 8 个 KV Head）且 TP=8 时每卡恰好分得 1 个 KV Head；若强行 TP &gt; n_kv，则必须复制 KV 权重并额外做梯度 All-Reduce。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">TP 与 GEMM 算效权衡</div>TP 越大单卡权重越少，但矩阵维度 <code class="ic">h/t</code> 变窄可能让 TensorCore GEMM 吃不满（尤其小模型或细粒度 MoE 专家），因此超大 MoE 往往压缩 TP（如 TP=1/2/4）而扩大 EP。</div>
+          </div>
+        </div>
+
+        <!-- SVG 05 (2C): PP Pipeline Parallelism -->
+        <div class="visual-block" id="v2c">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 05</span>
+              <h3 class="vb-title">Pipeline Parallel (PP) 流水线调度与气泡消除演进（时序甘特图）</h3>
+            </div>
+            <span class="vb-caption">对比 GPipe → 1F1B → Interleaved 1F1B → ZeroBubble / DualPipe 的气泡率与显存权衡</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 302" role="img" aria-label="PP 流水线 GPipe 1F1B Interleaved 与 ZeroBubble DualPipe 时序对比图">
+              <!-- Legend -->
+              <rect x="14" y="10" width="14" height="12" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="34" y="20" class="s-t">Forward (F)</text>
+              <rect x="108" y="10" width="14" height="12" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="128" y="20" class="s-t">Backward (B)</text>
+              <rect x="208" y="10" width="14" height="12" rx="2" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="228" y="20" class="s-t">Weight Grad (W · ZeroBubble拆分)</text>
+              <rect x="420" y="10" width="14" height="12" rx="2" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="2 2" />
+              <text x="440" y="20" class="s-t">流水线空闲气泡 (Bubble)</text>
+              <text x="616" y="20" class="s-tag" fill="var(--ui-card-fg)">阶段数 p=4 · 微批数 m</text>
+
+              <!-- Row 1: GPipe -->
+              <rect x="12" y="32" width="546" height="58" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="22" y="49" class="s-m">1. GPipe（全 F 再全 B）</text>
+              <text x="22" y="67" class="s-t">S0</text><text x="22" y="83" class="s-t">S3</text>
+              <!-- S0 -->
+              <rect x="48" y="54" width="38" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="60" y="64" class="s-tag" fill="var(--c-blue)">F1</text>
+              <rect x="88" y="54" width="38" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="100" y="64" class="s-tag" fill="var(--c-blue)">F2</text>
+              <rect x="128" y="54" width="38" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="140" y="64" class="s-tag" fill="var(--c-blue)">F3</text>
+              <rect x="168" y="54" width="38" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="180" y="64" class="s-tag" fill="var(--c-blue)">F4</text>
+              <rect x="208" y="54" width="116" height="14" rx="2" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="2 2" /><text x="242" y="64" class="s-t" fill="var(--c-rose)">巨大气泡</text>
+              <rect x="326" y="54" width="52" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="344" y="64" class="s-tag" fill="var(--c-amber)">B4</text>
+              <rect x="380" y="54" width="52" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="398" y="64" class="s-tag" fill="var(--c-amber)">B3</text>
+              <rect x="434" y="54" width="52" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="452" y="64" class="s-tag" fill="var(--c-amber)">B2</text>
+              <rect x="488" y="54" width="52" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="506" y="64" class="s-tag" fill="var(--c-amber)">B1</text>
+              <!-- S3 -->
+              <rect x="48" y="72" width="116" height="14" rx="2" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="2 2" /><text x="80" y="82" class="s-t" fill="var(--c-rose)">预热气泡</text>
+              <rect x="166" y="72" width="38" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="178" y="82" class="s-tag" fill="var(--c-blue)">F1</text>
+              <rect x="206" y="72" width="38" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="218" y="82" class="s-tag" fill="var(--c-blue)">F2</text>
+              <rect x="246" y="72" width="38" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="258" y="82" class="s-tag" fill="var(--c-blue)">F3</text>
+              <rect x="286" y="72" width="38" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="298" y="82" class="s-tag" fill="var(--c-blue)">F4</text>
+              <rect x="326" y="72" width="52" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="344" y="82" class="s-tag" fill="var(--c-amber)">B4</text>
+              <rect x="380" y="72" width="52" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="398" y="82" class="s-tag" fill="var(--c-amber)">B3</text>
+              <rect x="434" y="72" width="106" height="14" rx="2" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="2 2" /><text x="466" y="82" class="s-t" fill="var(--c-rose)">冷却气泡</text>
+
+              <!-- Row 2: 1F1B -->
+              <rect x="12" y="98" width="546" height="58" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="22" y="115" class="s-m">2. 1F1B（稳态一前一反交替，尽早释放激活）</text>
+              <text x="22" y="133" class="s-t">S0</text><text x="22" y="149" class="s-t">S3</text>
+              <!-- S0 -->
+              <rect x="48" y="120" width="34" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="58" y="130" class="s-tag" fill="var(--c-blue)">F1</text>
+              <rect x="84" y="120" width="34" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="94" y="130" class="s-tag" fill="var(--c-blue)">F2</text>
+              <rect x="120" y="120" width="34" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="130" y="130" class="s-tag" fill="var(--c-blue)">F3</text>
+              <rect x="156" y="120" width="34" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="166" y="130" class="s-tag" fill="var(--c-blue)">F4</text>
+              <rect x="192" y="120" width="46" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="208" y="130" class="s-tag" fill="var(--c-amber)">B1</text>
+              <rect x="240" y="120" width="34" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="250" y="130" class="s-tag" fill="var(--c-blue)">F5</text>
+              <rect x="276" y="120" width="46" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="292" y="130" class="s-tag" fill="var(--c-amber)">B2</text>
+              <rect x="324" y="120" width="34" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="334" y="130" class="s-tag" fill="var(--c-blue)">F6</text>
+              <rect x="360" y="120" width="46" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="376" y="130" class="s-tag" fill="var(--c-amber)">B3</text>
+              <rect x="408" y="120" width="132" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="444" y="130" class="s-tag" fill="var(--c-amber)">B4 · B5 · B6</text>
+              <!-- S3 -->
+              <rect x="48" y="138" width="96" height="14" rx="2" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="2 2" /><text x="72" y="148" class="s-t" fill="var(--c-rose)">预热气泡</text>
+              <rect x="146" y="138" width="34" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="156" y="148" class="s-tag" fill="var(--c-blue)">F1</text>
+              <rect x="182" y="138" width="46" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="198" y="148" class="s-tag" fill="var(--c-amber)">B1</text>
+              <rect x="230" y="138" width="34" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="240" y="148" class="s-tag" fill="var(--c-blue)">F2</text>
+              <rect x="266" y="138" width="46" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="282" y="148" class="s-tag" fill="var(--c-amber)">B2</text>
+              <rect x="314" y="138" width="34" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="324" y="148" class="s-tag" fill="var(--c-blue)">F3</text>
+              <rect x="350" y="138" width="46" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="366" y="148" class="s-tag" fill="var(--c-amber)">B3</text>
+              <rect x="398" y="138" width="142" height="14" rx="2" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="2 2" /><text x="444" y="148" class="s-t" fill="var(--c-rose)">尾端气泡</text>
+
+              <!-- Row 3: Interleaved 1F1B (Virtual PP) -->
+              <rect x="12" y="164" width="546" height="58" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="22" y="181" class="s-m" fill="var(--c-blue)">3. Interleaved 1F1B（Virtual PP：每卡持有 v 个非连续层块，气泡缩至 1/v）</text>
+              <text x="22" y="199" class="s-t">S0</text><text x="22" y="215" class="s-t">S3</text>
+              <rect x="48" y="186" width="22" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="52" y="196" class="s-t">1a</text>
+              <rect x="72" y="186" width="22" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="76" y="196" class="s-t">2a</text>
+              <rect x="96" y="186" width="22" height="14" rx="2" fill="var(--tint-violet)" stroke="var(--c-violet)" /><text x="100" y="196" class="s-t">1b</text>
+              <rect x="120" y="186" width="22" height="14" rx="2" fill="var(--tint-violet)" stroke="var(--c-violet)" /><text x="124" y="196" class="s-t">2b</text>
+              <rect x="144" y="186" width="32" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="152" y="196" class="s-t">B1b</text>
+              <rect x="178" y="186" width="22" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="182" y="196" class="s-t">3a</text>
+              <rect x="202" y="186" width="32" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="210" y="196" class="s-t">B2b</text>
+              <rect x="236" y="186" width="22" height="14" rx="2" fill="var(--tint-violet)" stroke="var(--c-violet)" /><text x="240" y="196" class="s-t">3b</text>
+              <rect x="260" y="186" width="32" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="268" y="196" class="s-t">B1a</text>
+              <rect x="294" y="186" width="246" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="348" y="196" class="s-tag" fill="var(--c-blue)">细粒度交错执行 · 气泡 ÷ v</text>
+
+              <rect x="48" y="204" width="48" height="14" rx="2" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="2 2" /><text x="58" y="214" class="s-t" fill="var(--c-rose)">短气泡</text>
+              <rect x="98" y="204" width="390" height="14" rx="2" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="206" y="214" class="s-tag" fill="var(--c-teal)">高频 P2P 传递（通信量变为 v×）</text>
+              <rect x="490" y="204" width="50" height="14" rx="2" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="2 2" /><text x="500" y="214" class="s-t" fill="var(--c-rose)">短气泡</text>
+
+              <!-- Row 4: ZeroBubble / DualPipe -->
+              <rect x="12" y="230" width="546" height="62" rx="6" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-width="1.4" />
+              <text x="22" y="247" class="s-m" fill="var(--c-teal)">4. ZeroBubble (拆 B=B_in+W) &amp; DualPipe（双向流水线，气泡趋近于 0）</text>
+              <text x="22" y="266" class="s-t">S0</text><text x="22" y="282" class="s-t">S3</text>
+              <!-- S0 dense filled -->
+              <rect x="48" y="253" width="34" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="58" y="263" class="s-tag" fill="var(--c-blue)">F1</text>
+              <rect x="84" y="253" width="34" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="94" y="263" class="s-tag" fill="var(--c-blue)">F2</text>
+              <rect x="120" y="253" width="34" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="130" y="263" class="s-tag" fill="var(--c-blue)">F3</text>
+              <rect x="156" y="253" width="30" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="163" y="263" class="s-t">B1</text>
+              <rect x="188" y="253" width="34" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="198" y="263" class="s-tag" fill="var(--c-blue)">F4</text>
+              <rect x="224" y="253" width="30" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="231" y="263" class="s-t">B2</text>
+              <rect x="256" y="253" width="28" height="14" rx="2" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="262" y="263" class="s-tag" fill="var(--c-teal)">W1</text>
+              <rect x="286" y="253" width="30" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="293" y="263" class="s-t">B3</text>
+              <rect x="318" y="253" width="28" height="14" rx="2" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="324" y="263" class="s-tag" fill="var(--c-teal)">W2</text>
+              <rect x="348" y="253" width="30" height="14" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="355" y="263" class="s-t">B4</text>
+              <rect x="380" y="253" width="160" height="14" rx="2" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="412" y="263" class="s-tag" fill="var(--c-teal)">W3 · W4 填满尾端空洞</text>
+              <!-- S3 dense filled with bidirectional DualPipe -->
+              <rect x="48" y="271" width="114" height="14" rx="2" fill="var(--tint-violet)" stroke="var(--c-violet)" /><text x="58" y="281" class="s-tag" fill="var(--c-violet)">← 反向流 F' 填预热</text>
+              <rect x="164" y="271" width="248" height="14" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="206" y="281" class="s-tag" fill="var(--c-blue)">F/B 双向重叠 + 掩盖 EP All-to-All</text>
+              <rect x="414" y="271" width="126" height="14" rx="2" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="434" y="281" class="s-tag" fill="var(--c-teal)">W 块填满冷却气泡</text>
+
+              <!-- Right Comparison Summary Panel -->
+              <rect x="572" y="32" width="276" height="260" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="584" y="54" class="s-h">气泡率与显存权衡公式</text>
+              <line x1="584" y1="64" x2="836" y2="64" stroke="var(--ui-border)" />
+
+              <rect x="584" y="74" width="252" height="44" rx="5" fill="var(--tint-slate)" />
+              <text x="594" y="90" class="s-m">GPipe：气泡 (p−1)/(m+p−1)</text>
+              <text x="594" y="106" class="s-t">激活峰值 O(m) · 需存全部微批激活</text>
+
+              <rect x="584" y="124" width="252" height="44" rx="5" fill="var(--tint-blue)" />
+              <text x="594" y="140" class="s-m" fill="var(--c-blue)">1F1B：气泡 (p−1)/(m+p−1)</text>
+              <text x="594" y="156" class="s-t">激活峰值降至 O(p) · 工程基准方案</text>
+
+              <rect x="584" y="174" width="252" height="48" rx="5" fill="var(--tint-violet)" />
+              <text x="594" y="190" class="s-m" fill="var(--c-violet)">Interleaved：气泡 (p−1)/(v·m+p−1)</text>
+              <text x="594" y="206" class="s-t">气泡缩至 1/v · 代价：P2P 通信增至 v×</text>
+
+              <rect x="584" y="228" width="252" height="54" rx="5" fill="var(--tint-teal)" />
+              <text x="594" y="244" class="s-m" fill="var(--c-teal)">ZeroBubble / DualPipe</text>
+              <text x="594" y="260" class="s-t">ZB 拆 B_input/W 填气泡；DualPipe 双向</text>
+              <text x="594" y="274" class="s-t">流水气泡 ≈(p/2−1)/(2m)，代价 2× 权重</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-mech">ZeroBubble 的数学本质</div>反向传播 <code class="ic">B</code> 包含对输入的求导 <code class="ic">B_in</code>（上游依赖，在关键路径上）和对权重的求导 <code class="ic">W</code>（无上游依赖，可延迟调度）；将 <code class="ic">W</code> 塞进流水线空隙即可逼近零气泡。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">DualPipe（DeepSeek-V3）核心创新</div>从流水线两端同时喂入正向与反向两组微批流，不仅将 PP 气泡再砍半，更把 <strong>前向计算与反向 EP All-to-All 通信</strong>配对重叠，一举攻克 MoE 跨机通信瓶颈。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">首尾阶段显存不均衡陷阱</div>Stage 0 持有 Embedding 且在 1F1B 下需缓存最多 <code class="ic">p</code> 份激活，末 Stage 持有大词表 LM-Head 与 CrossEntropy Loss；工程上常在首尾阶段少放 1~2 层 Transformer 做均衡。</div>
+          </div>
+        </div>
+
+        <!-- SVG 06 (2D): Context Parallel (Ring Attention vs Ulysses) -->
+        <div class="visual-block" id="v2d">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 06</span>
+              <h3 class="vb-title">Context Parallel (CP) 长序列并行：Ring Attention vs DeepSpeed-Ulysses</h3>
+            </div>
+            <span class="vb-caption">突破 128K~1M 上下文显存极限：KV 环形流转掩盖通信 vs All-to-All Head 维转置</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 286" role="img" aria-label="Context Parallel Ring Attention 与 DeepSpeed-Ulysses 原理对比图">
+              <!-- Left: Ring Attention -->
+              <rect x="8" y="8" width="416" height="206" rx="7" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-opacity="0.5" />
+              <text x="20" y="29" class="s-h" fill="var(--c-blue)">① Ring Attention（KV 环形 P2P 流转 + 计算掩盖）</text>
+              <text x="20" y="45" class="s-t">Q 分块驻留本地，K/V 块沿环步进传给下一卡，边传 KV 边算局部 FlashAttn</text>
+
+              <!-- 4 GPU nodes in a ring -->
+              <rect x="40" y="62" width="112" height="44" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="50" y="80" class="s-tag" fill="var(--c-blue)">GPU 0 · Q0</text>
+              <text x="50" y="96" class="s-t">算 Attn(Q0, KV_i)</text>
+
+              <rect x="274" y="62" width="112" height="44" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="284" y="80" class="s-tag" fill="var(--c-teal)">GPU 1 · Q1</text>
+              <text x="284" y="96" class="s-t">算 Attn(Q1, KV_j)</text>
+
+              <rect x="274" y="148" width="112" height="44" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="284" y="166" class="s-tag" fill="var(--c-violet)">GPU 2 · Q2</text>
+              <text x="284" y="182" class="s-t">算 Attn(Q2, KV_k)</text>
+
+              <rect x="40" y="148" width="112" height="44" rx="5" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="50" y="166" class="s-tag" fill="var(--c-amber)">GPU 3 · Q3</text>
+              <text x="50" y="182" class="s-t">算 Attn(Q3, KV_m)</text>
+
+              <!-- Ring arrows -->
+              <path d="M 152 84 L 268 84" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="265,80 273,84 265,88" fill="var(--c-blue)" />
+              <text x="174" y="77" class="s-tag" fill="var(--c-blue)">Send KV →</text>
+
+              <path d="M 330 106 L 330 142" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="326,139 334,139 330,147" fill="var(--c-teal)" />
+
+              <path d="M 274 170 L 158 170" stroke="var(--c-violet)" stroke-width="1.8" />
+              <polygon points="161,166 153,170 161,174" fill="var(--c-violet)" />
+              <text x="174" y="186" class="s-tag" fill="var(--c-violet)">← Send KV</text>
+
+              <path d="M 96 148 L 96 112" stroke="var(--c-amber)" stroke-width="1.8" />
+              <polygon points="92,115 100,115 96,107" fill="var(--c-amber)" />
+
+              <!-- Center Zig-Zag note -->
+              <rect x="158" y="108" width="112" height="36" rx="4" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="166" y="123" class="s-tag" fill="var(--ui-card-fg)">Zig-Zag 均衡</text>
+              <text x="166" y="137" class="s-t">防因果掩码偏斜</text>
+
+              <!-- Right: DeepSpeed-Ulysses -->
+              <rect x="436" y="8" width="416" height="206" rx="7" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-opacity="0.5" />
+              <text x="448" y="29" class="s-h" fill="var(--c-teal)">② DeepSpeed-Ulysses（All-to-All 序列↔头维转置）</text>
+              <text x="448" y="45" class="s-t">通过 2 次 All-to-All 将“序列切分”转为“Head 切分”，复现本地完整序列 Attention</text>
+
+              <!-- Step 1: Seq split -->
+              <rect x="448" y="62" width="76" height="114" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="456" y="79" class="s-tag" fill="var(--c-blue)">输入切分</text>
+              <text x="456" y="96" class="s-t">[S/cp, H]</text>
+              <rect x="455" y="106" width="62" height="14" rx="2" fill="var(--ui-card)" /><text x="460" y="117" class="s-t">G0: S0</text>
+              <rect x="455" y="124" width="62" height="14" rx="2" fill="var(--ui-card)" /><text x="460" y="135" class="s-t">G1: S1</text>
+              <rect x="455" y="142" width="62" height="14" rx="2" fill="var(--ui-card)" /><text x="460" y="153" class="s-t">G2: S2</text>
+              <text x="456" y="170" class="s-t">...</text>
+
+              <!-- All-to-All 1 -->
+              <path d="M 524 119 L 562 119" stroke="var(--c-amber)" stroke-width="1.8" />
+              <polygon points="559,115 567,119 559,123" fill="var(--c-amber)" />
+              <rect x="526" y="93" width="40" height="18" rx="3" fill="var(--tint-amber)" />
+              <text x="530" y="106" class="s-tag" fill="var(--c-amber)">A2A 1</text>
+
+              <!-- Step 2: Head split + Local Full Seq FlashAttn -->
+              <rect x="568" y="62" width="146" height="114" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="577" y="79" class="s-tag" fill="var(--c-teal)">本地全序列 FlashAttn</text>
+              <text x="577" y="96" class="s-t">张量变为 [S, H/cp]</text>
+              <rect x="577" y="106" width="128" height="18" rx="2" fill="var(--ui-card)" /><text x="582" y="119" class="s-t">G0: 全 S · Head 0..k</text>
+              <rect x="577" y="128" width="128" height="18" rx="2" fill="var(--ui-card)" /><text x="582" y="141" class="s-t">G1: 全 S · Head k..2k</text>
+              <text x="577" y="164" class="s-tag" fill="var(--c-rose)">硬上限：cp ≤ n_kv</text>
+
+              <!-- All-to-All 2 -->
+              <path d="M 714 119 L 752 119" stroke="var(--c-amber)" stroke-width="1.8" />
+              <polygon points="749,115 757,119 749,123" fill="var(--c-amber)" />
+              <rect x="716" y="93" width="40" height="18" rx="3" fill="var(--tint-amber)" />
+              <text x="720" y="106" class="s-tag" fill="var(--c-amber)">A2A 2</text>
+
+              <!-- Step 3: Seq split out -->
+              <rect x="758" y="62" width="84" height="114" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="766" y="79" class="s-tag" fill="var(--c-violet)">输出还原</text>
+              <text x="766" y="96" class="s-t">[S/cp, H]</text>
+              <text x="766" y="118" class="s-t">无缝衔接</text>
+              <text x="766" y="134" class="s-t">SP / MLP</text>
+              <text x="766" y="154" class="s-t">通信总量低</text>
+              <text x="766" y="169" class="s-t">O(S·h/cp)</text>
+
+              <!-- Bottom Unified USP Bar -->
+              <rect x="8" y="224" width="844" height="54" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="20" y="241" class="s-m">边界对比与终局融合 USP（Unified Sequence Parallel）：</text>
+              <text x="20" y="257" class="s-t">• Ring：不受 GQA 头数限制，P2P 通信易被长序列掩盖（256K~1M） ｜ Ulysses：单次通信极低但受限于 cp ≤ n_kv</text>
+              <text x="20" y="271" class="s-tag" fill="var(--c-blue)">• 2D 终局方案 USP：机内 NVLink 跑 Ulysses（高速 All-to-All）+ 跨机 IB 跑 Ring（低频 P2P KV 环传）</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">Causal Mask 的负载倾斜坑</div>如果直接顺序切分序列，GPU 0 只算左下角小三角、GPU 7 要算几乎满矩阵（计算量相差 <strong>7×</strong>）；必须采用 <strong>Zig-Zag（头尾配对分块，如 G0 拿块 0 和块 7）</strong> 实现严格负载均衡。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">GQA/MLA 对 Ring 的天然利好</div>Ring Attention 仅传递 K 和 V；在 GQA（如 8 个 KV Head）或 MLA 架构下，单次传输的 KV 字节数缩小 4×~8×，让 P2P 通信极易被长序列 <code class="ic">O(S²)</code> Attention 计算完全隐藏。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">2D 混合并行（USP）最佳实践</div>百万 Token 续训时，在 8 卡节点内用 <strong>Ulysses（NVLink 极速 All-to-All）</strong>，跨节点用 <strong>Ring Attention（仅走低频 P2P KV 传递）</strong>，兼顾带宽效率与突破 GQA 头数上限。</div>
+          </div>
+        </div>
+
+        <!-- SVG 07 (2E): MoE Expert Parallel (EP) -->
+        <div class="visual-block" id="v2e">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 07</span>
+              <h3 class="vb-title">MoE Expert Parallel (EP)：双重 All-to-All 路由与 Aux-Loss-Free 负载均衡</h3>
+            </div>
+            <span class="vb-caption">Token Dispatch → Grouped GEMM → Token Combine 数据流与无辅助损失动态偏置均衡</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 264" role="img" aria-label="MoE Expert Parallel 双重 All-to-All 数据流与 Aux-Loss-Free 负载均衡原理图">
+              <!-- Left: EP Dataflow -->
+              <rect x="8" y="8" width="538" height="248" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="30" class="s-h">① MoE EP 双重 All-to-All 数据流（Attention DP/TP → Expert Parallel）</text>
+
+              <!-- Step 1: Router -->
+              <rect x="20" y="48" width="96" height="96" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="28" y="66" class="s-m" fill="var(--c-blue)">1. Top-K 路由</text>
+              <text x="28" y="83" class="s-t">Gate(X) 打分</text>
+              <text x="28" y="98" class="s-t">选出 Top-K 专家</text>
+              <text x="28" y="114" class="s-t">按目标 GPU</text>
+              <text x="28" y="129" class="s-t">重排 Permute</text>
+
+              <path d="M 116 96 L 136 96" stroke="var(--c-amber)" stroke-width="1.8" />
+              <polygon points="133,92 141,96 133,100" fill="var(--c-amber)" />
+
+              <!-- Step 2: All-to-All Dispatch -->
+              <rect x="142" y="48" width="94" height="96" rx="5" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-width="1.6" />
+              <text x="150" y="66" class="s-tag" fill="var(--c-amber)">2. All-to-All</text>
+              <text x="150" y="82" class="s-m">Dispatch</text>
+              <text x="150" y="100" class="s-t">跨机 RDMA /</text>
+              <text x="150" y="115" class="s-t">机内 NVLink</text>
+              <text x="150" y="132" class="s-tag" fill="var(--c-amber)">DeepEP 异步</text>
+
+              <path d="M 236 96 L 256 96" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="253,92 261,96 253,100" fill="var(--c-teal)" />
+
+              <!-- Step 3: Local Experts Grouped GEMM -->
+              <rect x="262" y="48" width="128" height="96" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="272" y="66" class="s-m" fill="var(--c-teal)">3. 本地专家计算</text>
+              <rect x="272" y="75" width="108" height="20" rx="3" fill="var(--ui-card)" /><text x="280" y="89" class="s-t">GPU0: E0..E7</text>
+              <rect x="272" y="99" width="108" height="20" rx="3" fill="var(--ui-card)" /><text x="280" y="113" class="s-t">GPU1: E8..E15</text>
+              <text x="272" y="136" class="s-tag" fill="var(--c-teal)">FP8 Grouped GEMM</text>
+
+              <path d="M 390 96 L 410 96" stroke="var(--c-violet)" stroke-width="1.8" />
+              <polygon points="407,92 415,96 407,100" fill="var(--c-violet)" />
+
+              <!-- Step 4: All-to-All Combine -->
+              <rect x="416" y="48" width="118" height="96" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-width="1.6" />
+              <text x="424" y="66" class="s-tag" fill="var(--c-violet)">4. All-to-All</text>
+              <text x="424" y="82" class="s-m">Combine</text>
+              <text x="424" y="100" class="s-t">传回源 GPU 并</text>
+              <text x="424" y="115" class="s-t">按门控权重加和</text>
+              <text x="424" y="132" class="s-t">+ Shared Expert</text>
+
+              <!-- Node-Limited Routing & Shared Expert bottom bar -->
+              <rect x="20" y="158" width="514" height="86" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="30" y="177" class="s-m">跨节点通信边界优化（Node-Limited Routing + 分层转发）：</text>
+              <text x="30" y="195" class="s-t">• 限制单个 Token 最多路由到 <tspan font-weight="700" fill="var(--ui-card-fg)">M 个节点（如 M=4）</tspan>，跨机 IB 流量封顶，同时机内走 NVLink 转发</text>
+              <text x="30" y="212" class="s-t">• 1 次 IB 发送到达目标节点后由 NVSwitch 扇出给本地专家，避免 1 个 Token 跨 IB 发给同机多卡</text>
+              <text x="30" y="229" class="s-tag" fill="var(--c-blue)">单步 EP 通信量 ≈ 2 · TopK · S · b · h · sizeof(dtype)（FP8 Dispatch 可减半通信）</text>
+
+              <!-- Right: Load Balancing Evolution -->
+              <rect x="560" y="8" width="292" height="248" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="572" y="30" class="s-h">② 专家负载均衡机制演进</text>
+
+              <!-- Old: Aux-Loss -->
+              <rect x="572" y="46" width="268" height="72" rx="5" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.5" />
+              <text x="582" y="64" class="s-m" fill="var(--c-rose)">传统方案：Token Drop + Aux-Loss</text>
+              <text x="582" y="81" class="s-t">L = L_LM + α · L_balance（强制均匀）</text>
+              <text x="582" y="96" class="s-t">• α 过大：干扰主任务梯度，模型掉点</text>
+              <text x="582" y="110" class="s-t">• α 过小：热门专家过载，引发木桶短板</text>
+
+              <!-- Arrow down -->
+              <path d="M 706 118 L 706 134" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="702,131 710,131 706,137" fill="var(--c-teal)" />
+
+              <!-- New: Aux-Loss-Free Dynamic Bias -->
+              <rect x="572" y="138" width="268" height="106" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.4" />
+              <text x="582" y="156" class="s-m" fill="var(--c-teal)">前沿方案：Aux-Loss-Free 动态偏置</text>
+              <text x="582" y="175" class="s-tag" fill="var(--ui-card-fg)">g'_i = TopK(s_it + b_i)｜权值用 s_it</text>
+              <text x="582" y="193" class="s-t">• 每步统计专家负载：过载则 b_i ← b_i − γ</text>
+              <text x="582" y="208" class="s-t">• 欠载则 b_i ← b_i + γ（无需反向传播梯度）</text>
+              <text x="582" y="224" class="s-t">• 兼得“零 Token 丢弃 + 零主损失梯度污染”</text>
+              <text x="582" y="238" class="s-tag" fill="var(--c-teal)">+ 极小序列级平衡项防单样本极端偏斜</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">通信不对称与动态形状挑战</div>EP All-to-All 中每个专家收到的 Token 数每步都在动态变化，必须使用 <strong>Grouped GEMM</strong>（避免 Padding 浪费算力）并在 Dispatch 前交换一次轻量 Metadata 长度表。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">FP8 Dispatch + BF16 Combine</div>前向 Dispatch 时将激活在线量化为 <strong>FP8</strong> 跨机传输可将通信量直接腰斩；Combine 加权求和则保持高精度（BF16/FP32）以防多专家累加产生舍入噪声。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">EP 与 TP 的互补取舍</div>大 MoE 训练倾向 <strong>小 TP（甚至 TP=1）+ 大 EP（32~64）</strong>：把宝贵的机内 NVLink 带宽优先让给同机多专家的 All-to-All 转发，同时避免细粒度专家被 TP 切碎。</div>
+          </div>
+        </div>
+
+        <!-- 5D Parallelism Summary Matrix Table -->
+        <div class="table-wrap">
+          <table class="matrix">
+            <thead>
+              <tr>
+                <th style="width:128px;">并行维度</th>
+                <th>切分对象</th>
+                <th>核心通信原语与单步通信量</th>
+                <th>显存收益</th>
+                <th>绑定硬件带宽域</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pill p-blue">DP / ZeRO / FSDP</span></td>
+                <td data-label="切分对象">Batch 样本 + OS / G / P 状态</td>
+                <td data-label="核心通信原语与单步通信量">All-Reduce / RS+AG · <code class="ic">2Ψ</code>（ZeRO-1/2）或 <code class="ic">3Ψ</code>（ZeRO-3）</td>
+                <td data-label="显存收益">模型状态按 <code class="ic">1/N_d</code> 线性缩减</td>
+                <td data-label="绑定硬件带宽域">跨机跨 Rail Spine（可被反向计算重叠）</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-teal">TP + SP</span></td>
+                <td data-label="切分对象">权重行列 + 非 TP 区序列激活</td>
+                <td data-label="核心通信原语与单步通信量">每层 2×AG + 2×RS · <code class="ic">4·s·b·h·L</code></td>
+                <td data-label="显存收益">权重与全层激活均按 <code class="ic">1/t</code> 缩减</td>
+                <td data-label="绑定硬件带宽域">机内 NVLink / NVSwitch（严格 TP ≤ 8）</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-violet">PP (1F1B/DualPipe)</span></td>
+                <td data-label="切分对象">Transformer 层数 <code class="ic">L / p</code></td>
+                <td data-label="核心通信原语与单步通信量">相邻 Stage P2P Send/Recv · <code class="ic">s·b·h</code>（极小）</td>
+                <td data-label="显存收益">权重 <code class="ic">1/p</code>；DualPipe 需双倍局部权重</td>
+                <td data-label="绑定硬件带宽域">跨节点低频 P2P（对带宽最不敏感）</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-amber">CP (Ring/Ulysses)</span></td>
+                <td data-label="切分对象">超长序列维度 <code class="ic">S / cp</code></td>
+                <td data-label="核心通信原语与单步通信量">Ring P2P KV 环传 / Ulysses 2×All-to-All</td>
+                <td data-label="显存收益">激活显存按 <code class="ic">1/cp</code> 缩减，破百万 Token 墙</td>
+                <td data-label="绑定硬件带宽域">Ulysses 走机内 NVLink；Ring 可跨机 IB</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-rose">EP (MoE)</span></td>
+                <td data-label="切分对象">稀疏专家集合 <code class="ic">E / ep</code></td>
+                <td data-label="核心通信原语与单步通信量">2×All-to-All（Dispatch + Combine）</td>
+                <td data-label="显存收益">专家权重与优化器按 <code class="ic">1/ep</code> 缩减</td>
+                <td data-label="绑定硬件带宽域">同 Rail / 同 Leaf 高速 IB + NVLink 分层</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- CHAPTER 3: OVERLAP, FP8 & MEMORY WALL (3 BESPOKE DIAGRAMS) -->
+      <section class="chapter" id="ch3">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-amber">03</span>
+            <div>
+              <h2 class="ch-title">通信掩盖、FP8 细粒度精度与显存墙突破（3 大原理图解）</h2>
+              <div class="ch-sub">把暴露通信压至 &lt;5%、把单卡算力推向 FP8 2× 上限、把 O(N²) 显存读写压成片上 SRAM 分块</div>
+            </div>
+          </div>
+          <span class="pill p-amber">图 08 ~ 图 10 · 极致算效</span>
+        </div>
+
+        <!-- SVG 08 (3A): Compute-Comm Overlap -->
+        <div class="visual-block" id="v3a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 08</span>
+              <h3 class="vb-title">计算与通信深度重叠（Overlap）：三级微批流水时序图</h3>
+            </div>
+            <span class="vb-caption">覆盖 DP 梯度 Bucket 异步归约、TP GEMM 分块重叠，以及 DualPipe / TBO 交错隐藏 EP All-to-All</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 288" role="img" aria-label="计算与通信深度重叠三级微批流水时序图">
+              <!-- Track 1: DP / ZeRO Bucket Async Reduce-Scatter -->
+              <rect x="8" y="8" width="844" height="82" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="27" class="s-h" fill="var(--c-blue)">① ZeRO / FSDP 反向梯度 Bucket 异步 Reduce-Scatter（Compute Stream ∥ Comm Stream）</text>
+              <text x="20" y="54" class="s-m">计算流</text>
+              <text x="20" y="78" class="s-m" fill="var(--c-amber)">通信流</text>
+
+              <rect x="84" y="38" width="124" height="22" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="98" y="53" class="s-tag" fill="var(--c-blue)">Bwd Layer L</text>
+              <rect x="212" y="38" width="124" height="22" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="224" y="53" class="s-tag" fill="var(--c-blue)">Bwd Layer L−1</text>
+              <rect x="340" y="38" width="124" height="22" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="352" y="53" class="s-tag" fill="var(--c-blue)">Bwd Layer L−2</text>
+              <rect x="468" y="38" width="124" height="22" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="480" y="53" class="s-tag" fill="var(--c-blue)">Bwd Layer L−3</text>
+              <rect x="596" y="38" width="90" height="22" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="606" y="53" class="s-tag" fill="var(--c-teal)">Adam Step</text>
+
+              <!-- Comm buckets overlapped -->
+              <rect x="212" y="64" width="124" height="20" rx="3" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="222" y="78" class="s-t" fill="var(--c-amber)">RS Bucket (L)</text>
+              <rect x="340" y="64" width="124" height="20" rx="3" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="348" y="78" class="s-t" fill="var(--c-amber)">RS Bucket (L−1)</text>
+              <rect x="468" y="64" width="124" height="20" rx="3" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="476" y="78" class="s-t" fill="var(--c-amber)">RS Bucket (L−2)</text>
+              <rect x="692" y="38" width="150" height="46" rx="4" fill="var(--tint-slate)" />
+              <text x="700" y="56" class="s-m">关键参数：Bucket 大小</text>
+              <text x="700" y="72" class="s-t">25~100MB 兼顾带宽与重叠</text>
+
+              <!-- Track 2: TP GEMM-Comm Fine-Grained Chunk Overlap -->
+              <rect x="8" y="98" width="844" height="82" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="117" class="s-h" fill="var(--c-teal)">② TP 算子内细粒度分块重叠（Chunked All-Gather + GEMM / GEMM + Reduce-Scatter）</text>
+              <text x="20" y="144" class="s-m">NVLink</text>
+              <text x="20" y="168" class="s-m" fill="var(--c-teal)">TensorCore</text>
+
+              <rect x="92" y="128" width="96" height="20" rx="3" fill="var(--tint-violet)" stroke="var(--c-violet)" /><text x="106" y="142" class="s-tag" fill="var(--c-violet)">AG Tile 0</text>
+              <rect x="192" y="128" width="96" height="20" rx="3" fill="var(--tint-violet)" stroke="var(--c-violet)" /><text x="206" y="142" class="s-tag" fill="var(--c-violet)">AG Tile 1</text>
+              <rect x="292" y="128" width="96" height="20" rx="3" fill="var(--tint-violet)" stroke="var(--c-violet)" /><text x="306" y="142" class="s-tag" fill="var(--c-violet)">AG Tile 2</text>
+              <rect x="392" y="128" width="96" height="20" rx="3" fill="var(--tint-violet)" stroke="var(--c-violet)" /><text x="406" y="142" class="s-tag" fill="var(--c-violet)">AG Tile 3</text>
+              <rect x="492" y="128" width="96" height="20" rx="3" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="506" y="142" class="s-tag" fill="var(--c-amber)">RS Tile 0..</text>
+
+              <rect x="192" y="154" width="96" height="20" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="202" y="168" class="s-tag" fill="var(--c-teal)">GEMM Tile 0</text>
+              <rect x="292" y="154" width="96" height="20" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="302" y="168" class="s-tag" fill="var(--c-teal)">GEMM Tile 1</text>
+              <rect x="392" y="154" width="96" height="20" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="402" y="168" class="s-tag" fill="var(--c-teal)">GEMM Tile 2</text>
+              <rect x="492" y="154" width="96" height="20" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="502" y="168" class="s-tag" fill="var(--c-teal)">GEMM Tile 3</text>
+
+              <rect x="602" y="128" width="240" height="46" rx="4" fill="var(--tint-slate)" />
+              <text x="612" y="146" class="s-m">规避 SM 争抢（UserBuffer / TMA）</text>
+              <text x="612" y="162" class="s-t">少占 SM 跑通信，保 90%+ SM 给 GEMM</text>
+
+              <!-- Track 3: DualPipe / TBO Forward-Backward MoE Overlap -->
+              <rect x="8" y="188" width="844" height="92" rx="6" fill="var(--ui-card)" stroke="var(--c-violet)" stroke-opacity="0.55" />
+              <text x="20" y="207" class="s-h" fill="var(--c-violet)">③ DualPipe / TBO：将前向流 (Chunk A) 与反向流 (Chunk B) 交错掩盖跨机 MoE All-to-All</text>
+              <text x="20" y="236" class="s-m">GPU 计算</text>
+              <text x="20" y="264" class="s-m" fill="var(--c-amber)">IB / RDMA</text>
+
+              <!-- Compute lane -->
+              <rect x="92" y="218" width="96" height="24" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="108" y="234" class="s-tag" fill="var(--c-blue)">Attn_F (A)</text>
+              <rect x="192" y="218" width="110" height="24" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="202" y="234" class="s-tag" fill="var(--c-teal)">MLP_B_in (B)</text>
+              <rect x="306" y="218" width="96" height="24" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="322" y="234" class="s-tag" fill="var(--c-blue)">MLP_F (A)</text>
+              <rect x="406" y="218" width="106" height="24" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="416" y="234" class="s-tag" fill="var(--c-teal)">Attn_B (B)</text>
+              <rect x="516" y="218" width="116" height="24" rx="3" fill="var(--tint-violet)" stroke="var(--c-violet)" /><text x="524" y="234" class="s-tag" fill="var(--c-violet)">W_grad (B) 填缝</text>
+
+              <!-- RDMA Comm lane -->
+              <rect x="192" y="248" width="110" height="22" rx="3" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="200" y="263" class="s-tag" fill="var(--c-amber)">Dispatch_F (A)</text>
+              <rect x="306" y="248" width="96" height="22" rx="3" fill="var(--tint-rose)" stroke="var(--c-rose)" /><text x="314" y="263" class="s-tag" fill="var(--c-rose)">Combine_B (B)</text>
+              <rect x="406" y="248" width="106" height="22" rx="3" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="414" y="263" class="s-tag" fill="var(--c-amber)">Combine_F (A)</text>
+              <rect x="516" y="248" width="116" height="22" rx="3" fill="var(--tint-rose)" stroke="var(--c-rose)" /><text x="526" y="263" class="s-tag" fill="var(--c-rose)">Dispatch_B (B)</text>
+
+              <rect x="644" y="218" width="198" height="52" rx="4" fill="var(--tint-teal)" />
+              <text x="654" y="236" class="s-tag" fill="var(--c-teal)">结果：零暴露跨机通信</text>
+              <text x="654" y="252" class="s-t">精细调节通信 SM 配比，保证</text>
+              <text x="654" y="265" class="s-t">T_compute ≥ T_all2all</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">重叠失效的隐形元凶：SM 争抢</div>NCCL 集合通信 Kernel 同样消耗 GPU SM；若不限制通信 SM 配额（如 DeepEP 精准分配 20/132 个 SM 专跑通信），双向重叠反而会拖慢主 GEMM 导致净收益为负。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">单微批为何藏不住 EP 通信</div>单条前向流中 <code class="ic">Attn → Dispatch → MoE → Combine</code> 存在严格串行依赖，中间没有其他计算可填；必须拆成 <strong>两条独立微批（TBO）</strong> 或 <strong>正反向配对（DualPipe）</strong> 才能打穿依赖链。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">通信重叠的显存代价</div>异步梯度 Bucket、前向权重预取与双微批流都会额外占用 5%~15% 显存缓冲；工程上通过限制 <code class="ic">limit_all_gathers=True</code> 防预取失控引发 OOM。</div>
+          </div>
+        </div>
+
+        <!-- SVG 09 (3B): FP8 Mixed Precision & Fine-Grained Scaling -->
+        <div class="visual-block" id="v3b">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 09</span>
+              <h3 class="vb-title">FP8 混合精度训练：E4M3 / E5M2 格局与细粒度 Block-wise Scaling 架构</h3>
+            </div>
+            <span class="vb-caption">如何在 Hopper/Blackwell 上拿满 2× FP8 TensorCore 算力，同时彻底根除离群值与 WGMMA 低精度累加掉点</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 282" role="img" aria-label="FP8 E4M3 E5M2 动态范围与 Block-wise Scaling 及高精度累加链路图">
+              <!-- Top Left: Bit formats -->
+              <rect x="8" y="8" width="404" height="154" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="29" class="s-h">① 数据格式位宽与分工（精度 vs 动态范围）</text>
+
+              <!-- BF16 -->
+              <text x="20" y="55" class="s-tag" fill="var(--ui-card-fg)">BF16</text>
+              <rect x="74" y="42" width="18" height="18" rx="2" fill="var(--tint-slate)" stroke="var(--ui-border)" /><text x="79" y="55" class="s-t">S</text>
+              <rect x="94" y="42" width="96" height="18" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="116" y="55" class="s-tag" fill="var(--c-blue)">Exp 8b</text>
+              <rect x="192" y="42" width="84" height="18" rx="2" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="206" y="55" class="s-tag" fill="var(--c-teal)">Mant 7b</text>
+              <text x="284" y="55" class="s-t">范围 ~3.4e38</text>
+
+              <!-- E4M3 -->
+              <text x="20" y="89" class="s-tag" fill="var(--c-blue)">E4M3</text>
+              <rect x="74" y="76" width="18" height="18" rx="2" fill="var(--tint-slate)" stroke="var(--ui-border)" /><text x="79" y="89" class="s-t">S</text>
+              <rect x="94" y="76" width="52" height="18" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="103" y="89" class="s-tag" fill="var(--c-blue)">E 4b</text>
+              <rect x="148" y="76" width="44" height="18" rx="2" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="155" y="89" class="s-tag" fill="var(--c-teal)">M 3b</text>
+              <text x="200" y="89" class="s-t">Max 448 · 高精度</text>
+              <text x="200" y="102" class="s-tag" fill="var(--c-blue)">用于：权重 W &amp; 激活 X</text>
+
+              <!-- E5M2 -->
+              <text x="20" y="132" class="s-tag" fill="var(--c-amber)">E5M2</text>
+              <rect x="74" y="119" width="18" height="18" rx="2" fill="var(--tint-slate)" stroke="var(--ui-border)" /><text x="79" y="132" class="s-t">S</text>
+              <rect x="94" y="119" width="66" height="18" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="108" y="132" class="s-tag" fill="var(--c-amber)">E 5b</text>
+              <rect x="162" y="119" width="30" height="18" rx="2" fill="var(--tint-rose)" stroke="var(--c-rose)" /><text x="166" y="132" class="s-tag" fill="var(--c-rose)">M2</text>
+              <text x="200" y="132" class="s-t">Max 57344 · 宽动态</text>
+              <text x="200" y="145" class="s-tag" fill="var(--c-amber)">用于：反向梯度 dY（防下溢）</text>
+
+              <!-- Top Right: Scaling Granularity -->
+              <rect x="424" y="8" width="428" height="154" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="436" y="29" class="s-h">② Per-Tensor 延迟缩放 vs 细粒度在线 Scaling</text>
+
+              <!-- Delayed Per-Tensor -->
+              <rect x="436" y="42" width="194" height="108" rx="5" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.5" />
+              <text x="446" y="60" class="s-m" fill="var(--c-rose)">Per-Tensor Delayed Scaling</text>
+              <text x="446" y="77" class="s-t">整张张量共用 1 个历史 amax</text>
+              <text x="446" y="93" class="s-t">• 单通道离群值把整张图压成 0</text>
+              <text x="446" y="109" class="s-t">• 历史滞后在突变步易溢出</text>
+              <text x="446" y="128" class="s-tag" fill="var(--c-rose)">长程万亿 Token 易掉点</text>
+
+              <!-- Block/Tile-wise Online -->
+              <rect x="642" y="42" width="198" height="108" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.4" />
+              <text x="652" y="60" class="s-m" fill="var(--c-teal)">Tile / Block-wise Online</text>
+              <text x="652" y="77" class="s-tag" fill="var(--ui-card-fg)">激活 X：1 × 128 Tile-wise</text>
+              <text x="652" y="94" class="s-tag" fill="var(--ui-card-fg)">权重 W：128 × 128 Block-wise</text>
+              <text x="652" y="111" class="s-t">• 离群值被隔离在极小局部块</text>
+              <text x="652" y="127" class="s-t">• 实时算块 amax（零历史滞后）</text>
+              <text x="652" y="142" class="s-tag" fill="var(--c-teal)">全 E4M3 即可稳训万亿 Token</text>
+
+              <!-- Bottom: High-Precision Accumulation Pipeline -->
+              <rect x="8" y="172" width="844" height="102" rx="7" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-opacity="0.45" />
+              <text x="20" y="193" class="s-h" fill="var(--c-blue)">③ 端到端 FP8 GEMM 与高精度累加闭环（解决 Hopper WGMMA 低位截断）</text>
+
+              <rect x="20" y="206" width="136" height="54" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="30" y="224" class="s-m" fill="var(--c-blue)">1. 在线块量化</text>
+              <text x="30" y="240" class="s-t">X(1×128), W(128×128)</text>
+              <text x="30" y="253" class="s-t">输出 FP8 + FP32 Scale</text>
+
+              <path d="M 156 233 L 178 233" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="175,229 183,233 175,237" fill="var(--c-blue)" />
+
+              <rect x="184" y="206" width="176" height="54" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="194" y="224" class="s-m" fill="var(--c-teal)">2. TensorCore WGMMA</text>
+              <text x="194" y="240" class="s-t">执行 FP8×FP8 矩阵乘</text>
+              <text x="194" y="253" class="s-tag" fill="var(--c-teal)">每 128 维内积晋升一次</text>
+
+              <path d="M 360 233 L 382 233" stroke="var(--c-amber)" stroke-width="1.6" />
+              <polygon points="379,229 387,233 379,237" fill="var(--c-amber)" />
+
+              <rect x="388" y="206" width="184" height="54" rx="5" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="398" y="224" class="s-m" fill="var(--c-amber)">3. CUDA Core FP32 累加</text>
+              <text x="398" y="240" class="s-t">乘以 S_x·S_w 并在寄存器</text>
+              <text x="398" y="253" class="s-t">做满精度 FP32 累加（避 14b 坑）</text>
+
+              <path d="M 572 233 L 594 233" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="591,229 599,233 591,237" fill="var(--c-violet)" />
+
+              <rect x="600" y="206" width="240" height="54" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="610" y="224" class="s-m" fill="var(--c-violet)">4. 高精度敏感算子 + Master Weight</text>
+              <text x="610" y="240" class="s-t">Embed/Head/Norm/Router 留 BF16/FP32</text>
+              <text x="610" y="253" class="s-t">FP32 Master Weight 更新后转回 FP8</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">Hopper WGMMA 的隐蔽精度坑</div>H100 的 FP8 WGMMA 指令内部累加器虽标称 FP32，但实际仅保留约 <strong>14-bit 尾数精度</strong>；长内积维直接累加误差可达 2%，必须每 <code class="ic">N_c=128</code> 元素提拔到 CUDA Core 寄存器做真 FP32 累加。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">细粒度 Scaling 为何可全用 E4M3</div>传统 FP8 反向梯度必须用 E5M2 换范围；开启 <code class="ic">1×128 / 128×128</code> 在线缩放后，每个小块独享 Scale，反向梯度也能安全使用更高精度的 <strong>E4M3</strong>，训练 Loss 曲线与 BF16 相对误差 &lt; 0.25%。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">哪些算子绝不量化为 FP8</div>Embedding、LM-Head、MoE Router Gate、RMSNorm、Attention Softmax 与 Master Weights 算力占比极低但数值极敏感，必须保留 <strong>BF16 / FP32</strong>。</div>
+          </div>
+        </div>
+
+        <!-- SVG 10 (3C): Selective Recompute & FlashAttention -->
+        <div class="visual-block" id="v3c">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 10</span>
+              <h3 class="vb-title">显存墙突破：FlashAttention IO 感知融合与选择性激活重计算（SAC）</h3>
+            </div>
+            <span class="vb-caption">消除 O(N²) HBM 读写并精准只重算“低算力高显存”算子，仅以 ~6% 算力换取 ~70% 激活显存节省</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 268" role="img" aria-label="FlashAttention SRAM 分块融合与选择性激活重计算原理对比图">
+              <!-- Left: FlashAttention vs Standard Attention -->
+              <rect x="8" y="8" width="448" height="252" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="29" class="s-h">① FlashAttention：用片上 SRAM 分块消灭 O(N²) HBM 读写</text>
+
+              <!-- Standard Attention -->
+              <rect x="20" y="42" width="424" height="72" rx="5" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.5" />
+              <text x="30" y="59" class="s-tag" fill="var(--c-rose)">标准 Attention：反复读写 N×N 巨型中间矩阵（HBM 带宽彻底打死）</text>
+              <rect x="30" y="68" width="84" height="34" rx="4" fill="var(--ui-card)" stroke="var(--ui-border)" /><text x="40" y="83" class="s-t">读 Q,K</text><text x="38" y="96" class="s-tag" fill="var(--c-rose)">写 S (N²)</text>
+              <path d="M 114 85 L 134 85" stroke="var(--c-rose)" stroke-width="1.5" /><polygon points="131,81 139,85 131,89" fill="var(--c-rose)" />
+              <rect x="140" y="68" width="108" height="34" rx="4" fill="var(--ui-card)" stroke="var(--ui-border)" /><text x="150" y="83" class="s-t">读 S → Softmax</text><text x="150" y="96" class="s-tag" fill="var(--c-rose)">写 P (N²) 进 HBM</text>
+              <path d="M 248 85 L 268 85" stroke="var(--c-rose)" stroke-width="1.5" /><polygon points="265,81 273,85 265,89" fill="var(--c-rose)" />
+              <rect x="274" y="68" width="158" height="34" rx="4" fill="var(--ui-card)" stroke="var(--ui-border)" /><text x="284" y="83" class="s-t">读 P, V → O=P·V</text><text x="284" y="96" class="s-tag" fill="var(--c-rose)">HBM IO = Θ(N²)</text>
+
+              <!-- FlashAttention SRAM Tiling -->
+              <rect x="20" y="124" width="424" height="124" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.55" />
+              <text x="30" y="142" class="s-tag" fill="var(--c-blue)">FlashAttention-2/3：SRAM 分块流水 + Online Softmax（不落盘 N×N）</text>
+
+              <!-- HBM Box -->
+              <rect x="30" y="154" width="100" height="82" rx="4" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="38" y="171" class="s-m">GPU HBM</text>
+              <text x="38" y="186" class="s-t">~3.3 TB/s</text>
+              <text x="38" y="204" class="s-t">仅存 Q, K, V</text>
+              <text x="38" y="218" class="s-t">最终写 O, L</text>
+              <text x="38" y="231" class="s-tag" fill="var(--c-teal)">显存 O(N)</text>
+
+              <path d="M 130 180 L 160 180" stroke="var(--c-blue)" stroke-width="1.6" /><polygon points="157,176 165,180 157,184" fill="var(--c-blue)" />
+              <path d="M 162 212 L 132 212" stroke="var(--c-teal)" stroke-width="1.6" /><polygon points="135,208 127,212 135,216" fill="var(--c-teal)" />
+
+              <!-- On-chip SRAM Box -->
+              <rect x="166" y="154" width="268" height="82" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-width="1.5" />
+              <text x="176" y="171" class="s-m" fill="var(--c-teal)">片上 SRAM（~19 TB/s · TMA 异步预取）</text>
+              <text x="176" y="188" class="s-t">1. 按块加载 Q_i, K_j, V_j 至 SRAM</text>
+              <text x="176" y="203" class="s-t">2. 融合计算 S_ij → Online Softmax 更新 (m_i, l_i)</text>
+              <text x="176" y="218" class="s-t">3. 累加 O_i；反向凭 (O, L) 片上重算 S_ij，省去存 P</text>
+              <text x="176" y="231" class="s-tag" fill="var(--c-blue)">HBM IO 降至 O(N²·d / M_sram) · 提速 2~4×</text>
+
+              <!-- Right: Selective Activation Checkpointing -->
+              <rect x="468" y="8" width="384" height="252" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="480" y="29" class="s-h">② 选择性重计算（SAC）：精准切掉高显存低算力算子</text>
+
+              <!-- Comparison of 3 strategies -->
+              <rect x="480" y="42" width="360" height="44" rx="5" fill="var(--tint-slate)" />
+              <text x="490" y="59" class="s-m">无重计算：保存全部激活</text>
+              <text x="490" y="76" class="s-t">重算开销 0% ｜ 激活显存 100%（长序列立即 OOM）</text>
+
+              <rect x="480" y="94" width="360" height="44" rx="5" fill="var(--tint-amber)" />
+              <text x="490" y="111" class="s-m" fill="var(--c-amber)">全量重计算（Full Checkpointing）：仅存层输入</text>
+              <text x="490" y="128" class="s-t">激活降至 ~5% ｜ 但重算整层 GEMM，额外吞掉 33% 算力！</text>
+
+              <rect x="480" y="146" width="360" height="102" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.5" />
+              <text x="490" y="165" class="s-m" fill="var(--c-teal)">选择性重计算（Selective Recompute · 最优甜点）</text>
+              <rect x="490" y="174" width="166" height="46" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="498" y="190" class="s-tag" fill="var(--c-blue)">✓ 保留（算力最贵）</text>
+              <text x="498" y="205" class="s-t">QKV/Out/MLP 大 GEMM 输出</text>
+              <text x="498" y="216" class="s-t">占 90% FLOPs，占 30% 显存</text>
+
+              <rect x="664" y="174" width="166" height="46" rx="4" fill="var(--ui-card)" stroke="var(--c-rose)" />
+              <text x="672" y="190" class="s-tag" fill="var(--c-rose)">↻ 重算（显存最重）</text>
+              <text x="672" y="205" class="s-t">Core Attn / Softmax / Norm</text>
+              <text x="672" y="216" class="s-t">SwiGLU / Dropout（低算力）</text>
+
+              <text x="490" y="238" class="s-tag" fill="var(--c-teal)">实测收益：激活显存 −70%，额外算力开销仅 +5%~8%</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row cols-2">
+            <div class="tk-card"><div class="tk-kicker k-mech">FlashAttention-3（Hopper/Blackwell）硬件级协同</div>利用 <strong>TMA（Tensor Memory Accelerator）异步拷数 + Warp-Group 角色分工（Producer 专职搬运、Consumer 专职 WGMMA）</strong>，同时叠加 FP8 Block-wise 量化，把 Attention 算力利用率推到 75%+。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">显存不足时的分层降级顺序</div>当单卡显存逼近上限，工程上应严格按性价比递增的顺序开启优化：① <strong>TP+SP + FlashAttn</strong>（免费）→ ② <strong>选择性重计算 SAC</strong>（+6% 算力）→ ③ <strong>精细 Offload/FP8 激活缓存</strong> → ④ 最后才考虑部分层 Full Recompute。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 4: TOPOLOGY-AWARE MAPPING & COLLECTIVE ALGORITHMS -->
+      <section class="chapter" id="ch4">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-violet">04</span>
+            <div>
+              <h2 class="ch-title">硬件拓扑感知 5D 并行映射与集合通信算法选型</h2>
+              <div class="ch-sub">网络带宽从机内 NVSwitch 到跨 Spine 存在 20× 断崖；并行域必须严格贴合物理拓扑与集合通信算法曲线</div>
+            </div>
+          </div>
+          <span class="pill p-violet">图 11 · 拓扑与通信</span>
+        </div>
+
+        <div class="visual-block" id="v4a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 11</span>
+              <h3 class="vb-title">物理集群拓扑（NVSwitch + Rail-Optimized Fat-Tree）映射与 Ring / Tree / NVLS 算法曲线</h3>
+            </div>
+            <span class="vb-caption">左：8-GPU 节点到万卡 Rail-Optimized IB/RoCEv2 拓扑绑定 · 右：集合通信算法延迟/带宽选型</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 284" role="img" aria-label="硬件拓扑感知 5D 并行映射与 Ring Tree NVLS 集合通信算法选型图">
+              <!-- Left: Hardware Topology Mapping -->
+              <rect x="8" y="8" width="474" height="268" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="29" class="s-h">① 物理互联阶梯 → 5D 并行正交映射</text>
+
+              <!-- Tier 3: Spine Switch -->
+              <rect x="20" y="42" width="450" height="44" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="32" y="60" class="s-m" fill="var(--c-violet)">Spine 核心交换层（跨 Rail / 跨 SU · RoCEv2 / InfiniBand）</text>
+              <text x="32" y="76" class="s-tag" fill="var(--ui-card-fg)">映射：DP / ZeRO（低频梯度 Bucket · 可被反向计算完全掩盖）</text>
+
+              <!-- Lines Spine -> Leaf -->
+              <path d="M 130 86 L 130 104 M 356 86 L 356 104 M 130 86 L 356 104 M 356 86 L 130 104" stroke="var(--ui-border)" stroke-width="1.2" />
+
+              <!-- Tier 2: Rail-Optimized Leaf Switches -->
+              <rect x="20" y="104" width="218" height="50" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="30" y="122" class="s-m" fill="var(--c-teal)">Rail-0 Leaf（400G/800G IB）</text>
+              <text x="30" y="138" class="s-t">直连各机同编号 GPU-0（单跳无收敛）</text>
+              <text x="30" y="150" class="s-tag" fill="var(--c-teal)">映射：EP All-to-All / CP / PP</text>
+
+              <rect x="252" y="104" width="218" height="50" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="262" y="122" class="s-m" fill="var(--c-teal)">Rail-7 Leaf（400G/800G IB）</text>
+              <text x="262" y="138" class="s-t">直连各机同编号 GPU-7（ECMP 零拥塞）</text>
+              <text x="262" y="150" class="s-tag" fill="var(--c-teal)">映射：EP All-to-All / CP / PP</text>
+
+              <!-- Lines Leaf -> Nodes -->
+              <path d="M 80 154 L 80 172 M 180 154 L 296 172 M 310 154 L 180 172 M 410 154 L 410 172" stroke="var(--c-teal)" stroke-width="1.3" stroke-opacity="0.7" />
+
+              <!-- Tier 1: 8-GPU Nodes with NVSwitch -->
+              <rect x="20" y="172" width="218" height="92" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <text x="30" y="190" class="s-m" fill="var(--c-blue)">Node A · 8×GPU NVSwitch 全互联</text>
+              <text x="30" y="205" class="s-tag" fill="var(--c-blue)">带宽：900~1800 GB/s（机间 10×+）</text>
+              <rect x="30" y="213" width="44" height="20" rx="3" fill="var(--ui-card)" stroke="var(--c-blue)" /><text x="38" y="227" class="s-t">G0</text>
+              <rect x="78" y="213" width="44" height="20" rx="3" fill="var(--ui-card)" stroke="var(--c-blue)" /><text x="86" y="227" class="s-t">G1</text>
+              <rect x="126" y="213" width="44" height="20" rx="3" fill="var(--ui-card)" stroke="var(--c-blue)" /><text x="134" y="227" class="s-t">...</text>
+              <rect x="174" y="213" width="54" height="20" rx="3" fill="var(--ui-card)" stroke="var(--c-blue)" /><text x="184" y="227" class="s-t">G7</text>
+              <text x="30" y="253" class="s-tag" fill="var(--ui-card-fg)">映射：TP + SP / 机内 Ulysses CP</text>
+
+              <rect x="252" y="172" width="218" height="92" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <text x="262" y="190" class="s-m" fill="var(--c-blue)">Node B · 8×GPU NVSwitch 全互联</text>
+              <text x="262" y="205" class="s-tag" fill="var(--c-blue)">支持 NVLS / SHARP 交换机内归约</text>
+              <rect x="262" y="213" width="44" height="20" rx="3" fill="var(--ui-card)" stroke="var(--c-blue)" /><text x="270" y="227" class="s-t">G0</text>
+              <rect x="310" y="213" width="44" height="20" rx="3" fill="var(--ui-card)" stroke="var(--c-blue)" /><text x="318" y="227" class="s-t">G1</text>
+              <rect x="358" y="213" width="44" height="20" rx="3" fill="var(--ui-card)" stroke="var(--c-blue)" /><text x="366" y="227" class="s-t">...</text>
+              <rect x="406" y="213" width="54" height="20" rx="3" fill="var(--ui-card)" stroke="var(--c-blue)" /><text x="416" y="227" class="s-t">G7</text>
+              <text x="262" y="253" class="s-tag" fill="var(--ui-card-fg)">映射：TP + SP / 同机 EP 扇出</text>
+
+              <!-- Right: Collective Algorithm Selection Curve -->
+              <rect x="494" y="8" width="358" height="268" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="506" y="29" class="s-h">② 集合通信算法选型曲线（延迟 vs 消息尺寸）</text>
+
+              <!-- Axes -->
+              <line x1="538" y1="168" x2="834" y2="168" stroke="var(--ui-muted-fg)" stroke-width="1.3" />
+              <line x1="538" y1="168" x2="538" y2="48" stroke="var(--ui-muted-fg)" stroke-width="1.3" />
+              <polygon points="834,164 842,168 834,172" fill="var(--ui-muted-fg)" />
+              <polygon points="534,50 538,42 542,50" fill="var(--ui-muted-fg)" />
+              <text x="502" y="58" class="s-t">有效</text>
+              <text x="502" y="71" class="s-t">带宽</text>
+              <text x="646" y="185" class="s-t">消息大小 Message Size (KB → GB)</text>
+
+              <!-- Curves -->
+              <!-- Tree curve: fast ramp at small msg, plateaus lower -->
+              <path d="M 542 158 Q 576 92 630 88 L 826 88" fill="none" stroke="var(--c-amber)" stroke-width="2.2" />
+              <text x="682" y="106" class="s-tag" fill="var(--c-amber)">Tree：O(log N) 低延迟</text>
+
+              <!-- Ring curve: slower ramp at small msg, hits near peak bandwidth at large msg -->
+              <path d="M 542 164 Q 618 148 684 72 L 826 66" fill="none" stroke="var(--c-blue)" stroke-width="2.2" />
+              <text x="702" y="61" class="s-tag" fill="var(--c-blue)">Ring：大包带宽最优</text>
+
+              <!-- NVLS / SHARP curve: highest effective bandwidth -->
+              <path d="M 542 150 Q 596 60 668 50 L 826 48" fill="none" stroke="var(--c-teal)" stroke-width="2.4" stroke-dasharray="5 3" />
+              <text x="668" y="43" class="s-tag" fill="var(--c-teal)">NVLS / SHARP (网内归约)</text>
+
+              <!-- Bottom 3 algorithm cards -->
+              <rect x="506" y="196" width="334" height="68" rx="5" fill="var(--tint-slate)" />
+              <text x="516" y="213" class="s-t"><tspan font-weight="700" fill="var(--c-blue)">Ring：</tspan>2(N−1)/N 带宽最优，但跳数 O(N)，千卡小包延迟高</text>
+              <text x="516" y="229" class="s-t"><tspan font-weight="700" fill="var(--c-amber)">Double-Binary Tree：</tspan>跳数 O(log N)，万卡扩展必备</text>
+              <text x="516" y="245" class="s-t"><tspan font-weight="700" fill="var(--c-teal)">NVLS / IB SHARP：</tspan>NVSwitch/IB 交换机直接归约，省半数带宽</text>
+              <text x="516" y="259" class="s-tag" fill="var(--ui-card-fg)">NCCL 按消息尺寸与节点数动态切换算法与协议</text>
+            </svg>
+          </div>
+
+          <div class="table-wrap">
+            <table class="matrix">
+              <thead>
+                <tr>
+                  <th style="width:130px;">集合原语 / 协议</th>
+                  <th>典型使用位置</th>
+                  <th>通信特征与瓶颈</th>
+                  <th>万卡调优要点</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="pill p-blue">All-Gather / RS</span></td>
+                  <td data-label="典型使用位置">TP+SP、ZeRO/FSDP 权重与梯度分片</td>
+                  <td data-label="通信特征与瓶颈">大张量带宽敏感；TP 走机内、ZeRO 走跨机</td>
+                  <td data-label="万卡调优要点">机内启用 NVLS；跨机调大梯度 Bucket 并开启异步预取</td>
+                </tr>
+                <tr>
+                  <td><span class="pill p-amber">All-to-All</span></td>
+                  <td data-label="典型使用位置">MoE EP Dispatch/Combine、Ulysses CP</td>
+                  <td data-label="通信特征与瓶颈">多对多突发流（Incast），极易触发网络 ECMP 哈希碰撞与 PFC 拥塞</td>
+                  <td data-label="万卡调优要点">Rail-Optimized 拓扑 + Adaptive Routing（IB AR / RoCEv2 多路径喷射）+ Node-Limited 路由</td>
+                </tr>
+                <tr>
+                  <td><span class="pill p-teal">P2P Send / Recv</span></td>
+                  <td data-label="典型使用位置">PP 相邻 Stage、Ring Attention KV 环传</td>
+                  <td data-label="通信特征与瓶颈">点对点流水依赖，延迟敏感但总带宽占比低</td>
+                  <td data-label="万卡调优要点">双向批处理 <code class="ic">batch_isend_irecv</code> 防死锁，且尽量置于同 Rail 单跳交换机内</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 5: FAULT TOLERANCE, CHECKPOINT & NUMERICAL STABILITY -->
+      <section class="chapter" id="ch5">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-rose">05</span>
+            <div>
+              <h2 class="ch-title">万卡集群故障容错、异步分层 Checkpoint 与数值稳定性闭环</h2>
+              <div class="ch-sub">当 10,000+ 张 GPU 连续运行 60 天，硬件故障从“偶发事故”变成“每 2~4 小时必发的常态”</div>
+            </div>
+          </div>
+          <span class="pill p-rose">图 12 · 可靠性与稳定</span>
+        </div>
+
+        <div class="visual-block" id="v5a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 12</span>
+              <h3 class="vb-title">万卡故障谱 → 异步三级快照（分钟级恢复）→ Loss Spike 数值稳定性闭环</h3>
+            </div>
+            <span class="vb-caption">系统工程决定万卡集群的有效训练时间占比（ETTR）与万亿 Token 收敛质量</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 308" role="img" aria-label="万卡故障谱、异步三级 Checkpoint 快照与 Loss Spike 数值稳定性闭环图">
+              <!-- Top Section: 10K-GPU Failure Spectrum -->
+              <rect x="8" y="8" width="844" height="78" rx="7" fill="var(--ui-card)" stroke="var(--c-rose)" stroke-opacity="0.5" />
+              <text x="20" y="28" class="s-h" fill="var(--c-rose)">① 万卡规模 MTBF 物理现实：MTBF_cluster = MTBF_node / N（万卡约每 2~4 小时触发一次故障事件）</text>
+
+              <rect x="20" y="38" width="194" height="38" rx="4" fill="var(--tint-rose)" />
+              <text x="30" y="54" class="s-m" fill="var(--c-rose)">GPU 硬件故障 (~45%)</text>
+              <text x="30" y="69" class="s-t">Xid 掉卡 · HBM 不可纠 ECC · 降频</text>
+
+              <rect x="224" y="38" width="194" height="38" rx="4" fill="var(--tint-amber)" />
+              <text x="234" y="54" class="s-m" fill="var(--c-amber)">光模块与网络故障 (~30%)</text>
+              <text x="234" y="69" class="s-t">IB/RoCE 闪断 · 光模块 CRC 微丢包</text>
+
+              <rect x="428" y="38" width="204" height="38" rx="4" fill="var(--tint-violet)" />
+              <text x="438" y="54" class="s-m" fill="var(--c-violet)">隐性慢卡 Straggler (~15%)</text>
+              <text x="438" y="69" class="s-t">单卡降速 20% 拖垮全集群集合同步</text>
+
+              <rect x="642" y="38" width="198" height="38" rx="4" fill="var(--tint-slate)" />
+              <text x="652" y="54" class="s-m">静默错误 SDC &amp; 主机 (~10%)</text>
+              <text x="652" y="69" class="s-t">静默位翻转致 NaN · CPU/NVMe</text>
+
+              <!-- Middle Section: 3-Tier Async Checkpoint & Fast Recovery -->
+              <rect x="8" y="96" width="844" height="104" rx="7" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-opacity="0.5" />
+              <text x="20" y="116" class="s-h" fill="var(--c-blue)">② 异步三级 Checkpoint 流水线 + 热备节点分钟级续训（把写盘停顿从 15 分钟压至 1~2 秒）</text>
+
+              <rect x="20" y="128" width="144" height="58" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <text x="30" y="146" class="s-m" fill="var(--c-blue)">L1 · GPU HBM</text>
+              <text x="30" y="162" class="s-tag" fill="var(--c-blue)">D2H 拷贝 1~2s</text>
+              <text x="30" y="177" class="s-t">拷完立即恢复训练！</text>
+
+              <path d="M 164 157 L 190 157" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="187,153 195,157 187,161" fill="var(--c-blue)" />
+
+              <rect x="196" y="128" width="166" height="58" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="206" y="146" class="s-m" fill="var(--c-teal)">L2 · Host Pinned DRAM</text>
+              <text x="206" y="162" class="s-t">同 DP 组内存互备快照</text>
+              <text x="206" y="177" class="s-tag" fill="var(--c-teal)">非致命故障秒级拉回</text>
+
+              <path d="M 362 157 L 388 157" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="385,153 393,157 385,161" fill="var(--c-teal)" />
+
+              <rect x="394" y="128" width="146" height="58" rx="5" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="404" y="146" class="s-m" fill="var(--c-amber)">L3 · 本地 NVMe 盘</text>
+              <text x="404" y="162" class="s-t">后台异步落盘</text>
+              <text x="404" y="177" class="s-t">削峰免打爆并存带宽</text>
+
+              <path d="M 540 157 L 566 157" stroke="var(--c-amber)" stroke-width="1.8" />
+              <polygon points="563,153 571,157 563,161" fill="var(--c-amber)" />
+
+              <rect x="572" y="128" width="268" height="58" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="582" y="146" class="s-m" fill="var(--c-violet)">L4 · 分布式并存 (Lustre / 3FS / OSS)</text>
+              <text x="582" y="162" class="s-t">异步持久化 + 重分片兼容（支持变更并行度）</text>
+              <text x="582" y="177" class="s-tag" fill="var(--c-violet)">热备替换 + 内存快照 → 恢复 &lt; 2 min</text>
+
+              <!-- Bottom Section: Numerical Stability Closed Loop -->
+              <rect x="8" y="210" width="844" height="90" rx="7" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-opacity="0.5" />
+              <text x="20" y="230" class="s-h" fill="var(--c-teal)">③ 数值稳定性闭环（Loss Spike 监测 → 架构级预防 → 确定性回滚）</text>
+
+              <rect x="20" y="242" width="214" height="46" rx="5" fill="var(--tint-rose)" />
+              <text x="30" y="259" class="s-m" fill="var(--c-rose)">1. 实时异常探针</text>
+              <text x="30" y="275" class="s-t">Loss Spike · Grad Norm · Max Logit</text>
+
+              <path d="M 234 265 L 258 265" stroke="var(--ui-muted-fg)" stroke-width="1.6" />
+              <polygon points="255,261 263,265 255,269" fill="var(--ui-muted-fg)" />
+
+              <rect x="264" y="242" width="320" height="46" rx="5" fill="var(--tint-teal)" />
+              <text x="274" y="259" class="s-m" fill="var(--c-teal)">2. 架构与优化器级前置免疫</text>
+              <text x="274" y="275" class="s-t">QK-Norm（防 Attn 熵崩塌）· Router Z-Loss · Grad Clip 1.0</text>
+
+              <path d="M 584 265 L 608 265" stroke="var(--ui-muted-fg)" stroke-width="1.6" />
+              <polygon points="605,261 613,265 605,269" fill="var(--ui-muted-fg)" />
+
+              <rect x="614" y="242" width="226" height="46" rx="5" fill="var(--tint-blue)" />
+              <text x="624" y="259" class="s-m" fill="var(--c-blue)">3. 确定性数据跳过与自动回滚</text>
+              <text x="624" y="275" class="s-t">回退最近快照 + 隔离毒 Batch + 降 LR</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">同步 Checkpoint 的隐性算力黑洞</div>若 10,000 张卡每小时做一次同步写盘并停等 10 分钟，仅写盘就吃掉 <strong>16% 集群算力</strong>；异步三级快照把 GPU 阻塞压到 1~2 秒，实现写盘开销 &lt; 0.1%。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">免全量重启：内存互备 + 热备替换</div>在 DP/ZeRO 副本间（或 Host DRAM）保留最近一步状态；单机挂掉时从热备池秒级切入新机并从对等节点 RDMA 拉取最新权重与优化器状态，绕过昂贵的共享存储读盘。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">隐性慢卡与 SDC 的抓捕</div>全集群同步时最难治的是“不报错但慢 30%”的灰故障；需通过 <strong>NCCL Flight Recorder 通信超时日志 + 每步 Rank 级耗时直方图 + 周期性轻量 GEMM 校验（抓 SDC 位翻转）</strong> 自动摘除病卡。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 6: CONFIGURATION MATRIX & ENGINEERING FAQ -->
+      <section class="chapter" id="ch6">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-amber">06</span>
+            <div>
+              <h2 class="ch-title">不同规模模型 5D 并行选型矩阵 &amp; 典型工程难题 FAQ</h2>
+              <div class="ch-sub">面向真实生产集群的配置范式对照，以及 MFU 定位、MoE 切分、FP8 发散、容错与长上下文工程拆解</div>
+            </div>
+          </div>
+          <span class="pill p-amber">工程实践参考</span>
+        </div>
+
+        <div class="table-wrap" style="margin-top:0;">
+          <table class="matrix">
+            <thead>
+              <tr>
+                <th style="width:136px;">模型形态与规模</th>
+                <th>推荐 5D 并行组合</th>
+                <th>精度与显存策略</th>
+                <th>核心瓶颈与工程取舍</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pill p-blue">7B~14B Dense</span></td>
+                <td data-label="推荐 5D 并行组合"><strong>TP=1~2, PP=1, CP=1</strong> + FSDP / HSDP (ZeRO-2/3)</td>
+                <td data-label="精度与显存策略">BF16 或 FP8 + FlashAttn；无需全量重计算</td>
+                <td data-label="核心瓶颈与工程取舍">单机显存充裕，避免不必要 TP/PP 引入气泡，优先做大异步 DP/HSDP 吃满算力</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-teal">70B Dense</span></td>
+                <td data-label="推荐 5D 并行组合"><strong>TP=8 (SP), PP=4~8 (Interleaved)</strong> + DistOpt (ZeRO-1)</td>
+                <td data-label="精度与显存策略">FP8/BF16 + 选择性重计算 SAC + TP 通信重叠</td>
+                <td data-label="核心瓶颈与工程取舍">8-GPU 节点内 TP8 刚好匹配 GQA 8 KV 头，跨机用 VPP 压缩流水线气泡至 &lt;5%</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-violet">400B+ Dense</span></td>
+                <td data-label="推荐 5D 并行组合"><strong>TP=8 (SP), PP=16 (VPP/ZB)</strong> + CP=1~4 + DistOpt</td>
+                <td data-label="精度与显存策略">FP8 Block-wise + SAC + 异步三级快照</td>
+                <td data-label="核心瓶颈与工程取舍">万卡级下 GBS 受 Critical Batch Size 限制，靠深 PP+VPP 吸收卡数并严防慢卡拖尾</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-rose">671B+ Sparse MoE</span></td>
+                <td data-label="推荐 5D 并行组合"><strong>TP=1~4, PP=16 (DualPipe), EP=32~64</strong> + ZeRO-1</td>
+                <td data-label="精度与显存策略">FP8 (1×128 / 128×128) + Aux-Loss-Free + DeepEP</td>
+                <td data-label="核心瓶颈与工程取舍">压缩 TP 保细粒度专家 GEMM 饱满；DualPipe + Node-Limited Routing 隐藏跨机 All-to-All</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-amber">128K~1M 长上下文续训</span></td>
+                <td data-label="推荐 5D 并行组合"><strong>USP (机内 Ulysses + 机间 Ring CP=8~64)</strong> + TP/PP/ZeRO</td>
+                <td data-label="精度与显存策略">FlashAttn-3 + Zig-Zag 均衡 + SAC（必重算 Attn）</td>
+                <td data-label="核心瓶颈与工程取舍">长序列激活按 S 膨胀且计算 O(S²) 极易掩盖 Ring 通信；严格用 Zig-Zag 消因果掩码偏斜</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="qa-grid">
+          <div class="qa-item">
+            <div class="qa-q">Q1 · 万卡训练 MFU 长期卡在 30% 以下，如何系统化定位并拉升至 45%~55%？</div>
+            <ol class="qa-steps">
+              <li><strong>分层拆解 Trace</strong>：在单步 Profiler 中拆分 <strong>GEMM 算效、暴露通信（Exposed Comm）、PP 气泡、CPU 调度间隙与 IO 等待</strong> 五项占比。</li>
+              <li><strong>逐项击破</strong>：GEMM 低查矩阵切太碎（缩 TP）与 FP8/FlashAttn；暴露通信高查拓扑亲和（是否跨机切了 TP、Bucket 过小、缺 Overlap）；气泡高上 Interleaved 1F1B / DualPipe；长尾波动抓隐性慢卡。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>先验证单机 8 卡 MFU 达标（排除算子与数据加载瓶颈），再按 64 → 512 → 10K 卡阶梯定位通信与慢卡退化点。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q2 · 600B+ 超大 MoE 预训练，如何在 TP、PP、EP 与 ZeRO 之间做最优拓扑切分？</div>
+            <ol class="qa-steps">
+              <li><strong>压缩 TP、释放 NVLink</strong>：细粒度 MoE 单专家隐藏维小，开 TP8 会让 GEMM 变瘦且与 EP 争抢机内 NVLink，主流趋势是 <strong>TP=1/2/4 + 大 EP (32~64)</strong>。</li>
+              <li><strong>隐藏双重 All-to-All</strong>：用 <strong>Node-Limited Routing</strong> 封顶跨机 IB 流量，叠加 <strong>DualPipe / TBO</strong> 将正反向计算与 EP All-to-All 交错重叠。</li>
+              <li><strong>状态分片</strong>：结合 <strong>ZeRO-1 / Distributed Optimizer</strong> 分摊庞大专家优化器显存，避免 ZeRO-3 带来额外跨机权重 All-Gather。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>MoE 训练的第一优先级是“让跨机 All-to-All 彻底被计算隐藏”与“用 Aux-Loss-Free 消除热门专家木桶”。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q3 · FP8 训练在万亿 Token 中后期出现 Loss 发散或相对 BF16 掉点，根因与解法是什么？</div>
+            <ol class="qa-steps">
+              <li><strong>三大根因</strong>：① Per-Tensor 延迟缩放被激活离群值“撑爆量程”，大量正常值下溢为 0；② Hopper WGMMA 仅 ~14-bit 累加尾数造成大矩阵内积截断误差；③ 将 Router/Norm/LM-Head 误量化为 FP8。</li>
+              <li><strong>工程解法</strong>：全面切换 <strong>1×128 / 128×128 在线细粒度 Scaling</strong>，每 128 维内积晋升 CUDA Core 真 FP32 累加，敏感层与 Master Weight 严格保持 BF16/FP32。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>上线 FP8 前需在 1B~7B 代理模型跑足百亿 Token 对照，要求与 BF16 相对 Loss 偏差 &lt; 0.25% 且 Grad Norm 走势一致。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q4 · 万卡集群每几小时就出现掉卡或慢节点，如何将有效运行率（ETTR）稳在 95%+？</div>
+            <ol class="qa-steps">
+              <li><strong>缩短检测与隔离</strong>：部署内核态 Xid/ECC/IB 遥测 + <strong>NCCL Flight Recorder</strong>，把故障定位从人工 30 分钟压到自动 10 秒内。</li>
+              <li><strong>缩短恢复与重算</strong>：采用 <strong>异步三级快照（GPU→DRAM→NVMe→并存）</strong> 消除写盘停顿，配合热备节点池 + 内存快照拉取，将故障恢复时间（MTTR）压至 <strong>2 分钟以内</strong>。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>ETTR ≈ MTBF ÷ (MTBF + MTTR + 重算损失)；在万卡下降低 MTBF 极难，把 MTTR 压进 2 分钟是唯一高确定性杠杆。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q5 · 128K~1M 长序列持续预训练，Ring Attention 与 DeepSpeed-Ulysses 如何选型与混用？</div>
+            <ol class="qa-steps">
+              <li><strong>物理边界</strong>：Ulysses 通信总量低、单步延迟小，但并行度受限于 <code class="ic">cp ≤ n_kv_heads</code>（如 GQA-8 最多切 8 路）；Ring 不受头数限制且 KV 通信可被长序列 O(S²) 计算完全覆盖。</li>
+              <li><strong>终局混用（USP）</strong>：采用 2D 混合序列并行——<strong>机内 NVLink 跑 Ulysses（cp_u ≤ 8）</strong>，<strong>跨节点 IB 跑 Ring（cp_r）</strong>，再叠加 Zig-Zag 块重排消除因果掩码负载倾斜。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>GQA/MLA 让 Ring 传输的 KV 缩小 4×~8×，序列越长（≥128K）Ring 的通信隐藏率越接近 100%。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q6 · 训练跑至数万步突发不可恢复的 Loss Spike，如何隔离根因并防复发？</div>
+            <ol class="qa-steps">
+              <li><strong>先止血</strong>：利用确定性 Dataloader（可按 Step 精确反查样本 ID），回退至 Spike 前 100~200 步的异步快照，定位并跳过含异常乱码/极长重复串的毒 Batch，或短暂微降学习率重过尖峰。</li>
+              <li><strong>治本加固</strong>：在模型与优化器侧标配 <strong>QK-Norm</strong>（防 Attention Logits 指数爆炸）、MoE <strong>Router Z-Loss</strong>、<strong>Grad Clip 1.0</strong>，以及合理的 AdamW <code class="ic">β2=0.95 / ε=1e-8</code> 配置。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>确定性数据索引（Deterministic Data Resume）与高频异步内存快照是避免千卡日算力作废的生命线。</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var themeBtn = document.getElementById('themeToggle');
+      function syncTheme() {
+        if (!themeBtn) return;
+        var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        themeBtn.textContent = isDark ? '浅色模式' : '深色模式';
+      }
+      if (themeBtn) {
+        syncTheme();
+        themeBtn.addEventListener('click', function () {
+          var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+          if (isDark) {
+            document.documentElement.removeAttribute('data-theme');
+            try { localStorage.setItem('maas-handbook-theme', 'light'); } catch (e) {}
+          } else {
+            document.documentElement.setAttribute('data-theme', 'dark');
+            try { localStorage.setItem('maas-handbook-theme', 'dark'); } catch (e) {}
+          }
+          syncTheme();
+        });
+      }
+
+      var links = Array.prototype.slice.call(document.querySelectorAll('.toc-link, .toc-sub'));
+      links.forEach(function (a) {
+        a.addEventListener('click', function () {
+          links.forEach(function (x) { x.classList.remove('is-active'); });
+          a.classList.add('is-active');
+        });
+      });
+
+      if ('IntersectionObserver' in window && document.documentElement.classList.contains('is-standalone')) {
+        var targets = links.map(function (a) {
+          var id = (a.getAttribute('href') || '').slice(1);
+          return { link: a, el: document.getElementById(id) };
+        }).filter(function (t) { return t.el; });
+
+        var obs = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              var found = targets.find(function (t) { return t.el === entry.target; });
+              if (found) {
+                links.forEach(function (x) { x.classList.remove('is-active'); });
+                found.link.classList.add('is-active');
+              }
+            }
+          });
+        }, { rootMargin: '-12% 0px -75% 0px', threshold: 0 });
+
+        targets.forEach(function (t) { obs.observe(t.el); });
+      }
+    })();
+  </script>
+</body>
+</html>

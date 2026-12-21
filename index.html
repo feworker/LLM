@@ -191,6 +191,12 @@
       color: var(--muted-fg);
     }
 
+    .featured-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
     .featured-card {
       display: grid;
       grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
@@ -199,7 +205,6 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: clamp(16px, 2vw, 24px);
-      margin-bottom: 18px;
       text-decoration: none;
       color: inherit;
       transition: background 0.15s;
@@ -339,40 +344,57 @@
 
     <div class="section-head">
       <h2 class="section-title">已上线专题</h2>
-      <span class="section-meta">点击专题卡片进入完整图文手册</span>
+      <span class="section-meta">点击专题卡片进入完整图文手册（2 篇已发布）</span>
     </div>
 
-    <a class="featured-card" href="topics/maas-platform/index.html">
-      <div>
-        <div class="fc-meta">
-          <span class="pill p-blue">专题 01</span>
-          <span class="pill p-live">已上线 · 12 张核心原理图</span>
+    <div class="featured-list">
+      <a class="featured-card" href="topics/maas-platform/index.html">
+        <div>
+          <div class="fc-meta">
+            <span class="pill p-blue">专题 01</span>
+            <span class="pill p-live">已上线 · 12 张核心原理图</span>
+          </div>
+          <h3 class="fc-title">MaaS 平台及服务：大规模模型推理架构与核心原理图解</h3>
+          <p class="fc-desc">
+            覆盖模型 MaaS 平台从硬件 Roofline 本质到商业化多租户服务的完整技术栈，系统拆解推理引擎深度优化、大规模集群调度与 24 小时潮汐混部、两阶段 Token 流控、Multi-LoRA 高密共享、EvalOps 精度门禁、6 段延迟观测与低延迟流式风控，以及 Agentic 与多模态架构演进。
+          </p>
+          <span class="fc-cta">进入 MaaS 平台及服务专题 →</span>
         </div>
-        <h3 class="fc-title">MaaS 平台及服务：大规模模型推理架构与核心原理图解</h3>
-        <p class="fc-desc">
-          覆盖模型 MaaS 平台从硬件 Roofline 本质到商业化多租户服务的完整技术栈，系统拆解推理引擎深度优化、大规模集群调度与 24 小时潮汐混部、两阶段 Token 流控、Multi-LoRA 高密共享、EvalOps 精度门禁、6 段延迟观测与低延迟流式风控，以及 Agentic 与多模态架构演进。
-        </p>
-        <span class="fc-cta">进入 MaaS 平台及服务专题 →</span>
-      </div>
-      <div class="fc-topics">
-        <div class="mini-mod"><strong>01 · 推理引擎深度优化</strong>Roofline · PD 分离 · Paged/分层 KV · MoE 大 EP + TBO · 投机解码</div>
-        <div class="mini-mod"><strong>02 · 集群调度与算力弹性</strong>KV-Cache 感知路由 · 百 GB 秒级冷启动 · 24h 潮汐混部</div>
-        <div class="mini-mod"><strong>03 · AI 网关与多租户</strong>两阶段 Token 流控 · PTU/Serverless 借用抢占 · 金融级计费</div>
-        <div class="mini-mod"><strong>04~06 · 模型 / 安全 / 演进</strong>Multi-LoRA SGMV · EvalOps 门禁 · 流式风控 · Agentic &amp; 多模态</div>
-      </div>
-    </a>
+        <div class="fc-topics">
+          <div class="mini-mod"><strong>01 · 推理引擎深度优化</strong>Roofline · PD 分离 · Paged/分层 KV · MoE 大 EP + TBO · 投机解码</div>
+          <div class="mini-mod"><strong>02 · 集群调度与算力弹性</strong>KV-Cache 感知路由 · 百 GB 秒级冷启动 · 24h 潮汐混部</div>
+          <div class="mini-mod"><strong>03 · AI 网关与多租户</strong>两阶段 Token 流控 · PTU/Serverless 借用抢占 · 金融级计费</div>
+          <div class="mini-mod"><strong>04~06 · 模型 / 安全 / 演进</strong>Multi-LoRA SGMV · EvalOps 门禁 · 流式风控 · Agentic &amp; 多模态</div>
+        </div>
+      </a>
+
+      <a class="featured-card" href="topics/pretraining-distributed/index.html">
+        <div>
+          <div class="fc-meta">
+            <span class="pill p-blue">专题 02</span>
+            <span class="pill p-live">已上线 · 12 张核心原理图</span>
+          </div>
+          <h3 class="fc-title">预训练与分布式并行：万卡级大模型训练系统架构与核心原理图解</h3>
+          <p class="fc-desc">
+            面向万亿 Token 与万卡集群规模的大模型预训练系统工程参考，从 16B/param 显存账本与 Scaling Law / MFU 瓶颈出发，系统图解 ZeRO/FSDP、TP+SP、PP 气泡消除、CP 长序列并行与 MoE EP 负载均衡、三级计算通信重叠、FP8 细粒度 Scaling、选择性重计算与 FlashAttention、拓扑感知映射，以及万卡容错快照与数值稳定性闭环。
+          </p>
+          <span class="fc-cta">进入预训练与分布式并行专题 →</span>
+        </div>
+        <div class="fc-topics">
+          <div class="mini-mod"><strong>00~01 · 全景架构与账本</strong>四层训练架构 · 16Ψ 显存拆解 · Scaling Law 与 MFU/HFU 瀑布</div>
+          <div class="mini-mod"><strong>02 · 5D 分布式并行引擎</strong>ZeRO-1/2/3 &amp; FSDP · TP+SP · 1F1B/DualPipe · Ring/Ulysses · MoE EP</div>
+          <div class="mini-mod"><strong>03 · 重叠、FP8 与显存墙</strong>Bucket/TBO 通信掩盖 · FP8 1×128 块缩放 · FlashAttn &amp; 选择性重计算</div>
+          <div class="mini-mod"><strong>04~06 · 拓扑、容错与选型</strong>NVSwitch/Rail-IB 映射 · 异步三级快照 · Loss Spike 治理 · 工程 FAQ</div>
+        </div>
+      </a>
+    </div>
 
     <div class="section-head">
       <h2 class="section-title">规划中专题</h2>
-      <span class="section-meta">按统一图解规范持续扩展</span>
+      <span class="section-meta">全栈 7 大核心专题按统一图解规范持续扩展</span>
     </div>
 
     <div class="roadmap-grid">
-      <article class="road-card">
-        <div class="road-top"><span class="road-num">专题 02</span><span class="pill p-plan">规划中</span></div>
-        <h3 class="road-title">预训练与分布式并行</h3>
-        <p class="road-desc">3D 并行切分、计算与通信重叠、FP8 混合精度训练与万卡容错 Checkpoint。</p>
-      </article>
       <article class="road-card">
         <div class="road-top"><span class="road-num">专题 03</span><span class="pill p-plan">规划中</span></div>
         <h3 class="road-title">后训练与强化学习（RLVR）</h3>
@@ -387,6 +409,26 @@
         <div class="road-top"><span class="road-num">专题 05</span><span class="pill p-plan">规划中</span></div>
         <h3 class="road-title">评测体系与安全治理</h3>
         <p class="road-desc">EvalOps 自动化门禁、线上影子流量盲评、红队攻防与企业级隐私合规。</p>
+      </article>
+      <article class="road-card">
+        <div class="road-top"><span class="road-num">专题 06</span><span class="pill p-plan">规划中</span></div>
+        <h3 class="road-title">模型核心架构与长上下文演进</h3>
+        <p class="road-desc">Transformer 底座、GQA / MLA、Sparse MoE、RoPE 与 Ring Attention、原生多模态与 Hybrid 架构。</p>
+      </article>
+      <article class="road-card">
+        <div class="road-top"><span class="road-num">专题 07</span><span class="pill p-plan">规划中</span></div>
+        <h3 class="road-title">数据工程与语料治理</h3>
+        <p class="road-desc">万亿 Token 清洗去重与配比 Scaling Law、Tokenizer 压缩、合成数据飞轮与合规血缘。</p>
+      </article>
+      <article class="road-card">
+        <div class="road-top"><span class="road-num">专题 08</span><span class="pill p-plan">规划中</span></div>
+        <h3 class="road-title">AI 算力基础设施与互联存储</h3>
+        <p class="road-desc">GPU / NPU 微架构与集群拓扑、NVLink / IB / RoCEv2 集合通信、高吞吐存储与故障自愈。</p>
+      </article>
+      <article class="road-card">
+        <div class="road-top"><span class="road-num">专题 09</span><span class="pill p-plan">规划中</span></div>
+        <h3 class="road-title">模型压缩、量化与端侧推理</h3>
+        <p class="road-desc">PTQ / QAT、FP8 / INT4 / AWQ / KV 量化、知识蒸馏剪枝与端侧 NPU 异构部署。</p>
       </article>
     </div>
   </div>

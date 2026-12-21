@@ -1,0 +1,2323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>后训练与强化学习（SFT / RLVR）：对齐算法、训推一体引擎与长思考推理演进图解</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d4ed8'/%3E%3Cpath d='M7 11.5L16 7l9 4.5-9 4.5-9-4.5z' fill='%23fff'/%3E%3Cpath d='M7 16.5l9 4.5 9-4.5M7 21l9 4.5 9-4.5' fill='none' stroke='%2393c5fd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        if (window.self === window.top) {
+          document.documentElement.classList.add('is-standalone');
+          var saved = localStorage.getItem('maas-handbook-theme');
+          if (saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.setAttribute('data-theme', 'dark');
+          }
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --ui-bg: var(--background, #f8fafc);
+      --ui-fg: var(--foreground, #0f172a);
+      --ui-card: var(--card, #ffffff);
+      --ui-card-fg: var(--card-foreground, #0f172a);
+      --ui-muted: var(--muted, #f1f5f9);
+      --ui-muted-fg: var(--muted-foreground, #475569);
+      --ui-border: var(--border, #e2e8f0);
+      --ui-accent: var(--accent, #eff6ff);
+      --ui-accent-fg: var(--accent-foreground, #1d4ed8);
+      --ui-primary: var(--primary, #1d4ed8);
+      --ui-radius: var(--radius, 8px);
+      --ui-font-sans: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif);
+      --ui-font-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+
+      --c-blue: var(--chart-1, #2563eb);
+      --c-teal: var(--chart-2, #0d9488);
+      --c-amber: var(--chart-3, #d97706);
+      --c-violet: var(--chart-4, #7c3aed);
+      --c-rose: var(--chart-5, #e11d48);
+
+      --tint-blue: rgba(37, 99, 235, 0.10);
+      --tint-teal: rgba(13, 148, 136, 0.10);
+      --tint-amber: rgba(217, 119, 6, 0.11);
+      --tint-violet: rgba(124, 58, 237, 0.10);
+      --tint-rose: rgba(225, 29, 72, 0.10);
+      --tint-slate: rgba(100, 116, 139, 0.08);
+      --svg-canvas: #fafcff;
+    }
+
+    html.is-standalone[data-theme="dark"] {
+      --ui-bg: #0b1120;
+      --ui-fg: #e2e8f0;
+      --ui-card: #111827;
+      --ui-card-fg: #f1f5f9;
+      --ui-muted: #1e293b;
+      --ui-muted-fg: #94a3b8;
+      --ui-border: #1f2937;
+      --ui-accent: rgba(59, 130, 246, 0.18);
+      --ui-accent-fg: #93c5fd;
+      --ui-primary: #3b82f6;
+      --c-blue: #60a5fa;
+      --c-teal: #2dd4bf;
+      --c-amber: #fbbf24;
+      --c-violet: #a78bfa;
+      --c-rose: #fb7185;
+      --tint-blue: rgba(96, 165, 250, 0.14);
+      --tint-teal: rgba(45, 212, 191, 0.14);
+      --tint-amber: rgba(251, 191, 36, 0.14);
+      --tint-violet: rgba(167, 139, 250, 0.14);
+      --tint-rose: rgba(251, 113, 133, 0.14);
+      --tint-slate: rgba(148, 163, 184, 0.10);
+      --svg-canvas: #0f172a;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--ui-bg);
+      color: var(--ui-fg);
+      font-family: var(--ui-font-sans);
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      scroll-behavior: smooth;
+    }
+
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+    }
+    *::-webkit-scrollbar { width: 6px; height: 6px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+
+    .book-layout {
+      width: 100%;
+      overflow-x: clip;
+    }
+    .toc-sidebar {
+      display: none;
+    }
+    html.is-standalone .book-layout {
+      width: 100%;
+      max-width: 1680px;
+      margin: 0 auto;
+      padding: clamp(14px, 1.8vw, 26px) clamp(14px, 2.6vw, 36px) 64px;
+      display: grid;
+      grid-template-columns: clamp(206px, 16vw, 248px) minmax(0, 1fr);
+      gap: clamp(16px, 2vw, 28px);
+      align-items: start;
+    }
+    html.is-standalone .toc-sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: sticky;
+      top: 16px;
+      max-height: calc(100dvh - 32px);
+      overflow-y: auto;
+      background: var(--ui-card);
+      border: 1px solid var(--ui-border);
+      border-radius: var(--ui-radius);
+      padding: 14px 12px;
+    }
+    .toc-brand {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ui-card-fg);
+      padding: 0 6px 8px;
+      border-bottom: 1px solid var(--ui-border);
+      line-height: 1.35;
+    }
+    .toc-brand span {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ui-muted-fg);
+      margin-top: 2px;
+    }
+    .toc-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .toc-link {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ui-muted-fg);
+      text-decoration: none;
+      transition: background 0.14s, color 0.14s;
+    }
+    .toc-link:hover, .toc-link.is-active {
+      background: var(--ui-accent);
+      color: var(--ui-accent-fg);
+    }
+    .toc-num {
+      font-family: var(--ui-font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      opacity: 0.75;
+      width: 16px;
+      flex-shrink: 0;
+    }
+    .toc-sub-group {
+      padding-left: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      margin: 1px 0 4px;
+    }
+    .toc-sub {
+      font-size: 11.5px;
+      color: var(--ui-muted-fg);
+      text-decoration: none;
+      padding: 3px 6px;
+      border-radius: 5px;
+      transition: background 0.14s, color 0.14s;
+    }
+    .toc-sub:hover, .toc-sub.is-active {
+      background: var(--ui-accent);
+      color: var(--ui-accent-fg);
+    }
+    .toc-tools {
+      display: flex;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--ui-border);
+    }
+    .btn-mini {
+      flex: 1;
+      height: 27px;
+      border: 1px solid var(--ui-border);
+      border-radius: 6px;
+      background: var(--ui-card);
+      color: var(--ui-fg);
+      font-size: 11.5px;
+      font-family: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.14s, color 0.14s;
+    }
+    .btn-mini:hover {
+      background: var(--ui-accent);
+      color: var(--ui-accent-fg);
+    }
+
+    .main-col {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: clamp(14px, 1.6vw, 22px);
+      container-type: inline-size;
+      container-name: main;
+    }
+
+    .hero {
+      padding: clamp(14px, 1.8vw, 22px) clamp(14px, 2vw, 24px);
+      background: var(--ui-card);
+      border: 1px solid var(--ui-border);
+      border-radius: var(--ui-radius);
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--ui-font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 3px 8px;
+      border-radius: 5px;
+      background: var(--tint-blue);
+      color: var(--c-blue);
+      margin-bottom: 8px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: clamp(18px, 1.7vw, 24px);
+      line-height: 1.3;
+      font-weight: 700;
+      color: var(--ui-card-fg);
+    }
+    .hero-lead {
+      margin: 0 0 14px;
+      font-size: 13.5px;
+      color: var(--ui-muted-fg);
+      max-width: 96ch;
+    }
+    .hero-lead strong { color: var(--ui-fg); font-weight: 600; }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .kpi-item {
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: var(--tint-slate);
+    }
+    .kpi-label {
+      font-size: 11.5px;
+      color: var(--ui-muted-fg);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 2px;
+    }
+    .kpi-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+    .kpi-val { font-size: 13.5px; font-weight: 700; color: var(--ui-card-fg); }
+    .kpi-sub { font-size: 11.5px; color: var(--ui-muted-fg); margin-top: 2px; }
+
+    .chapter {
+      background: var(--ui-card);
+      border: 1px solid var(--ui-border);
+      border-radius: var(--ui-radius);
+      padding: clamp(14px, 1.6vw, 22px) clamp(14px, 1.8vw, 24px);
+      scroll-margin-top: 16px;
+    }
+    .ch-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--ui-border);
+    }
+    .ch-title-wrap { display: flex; align-items: center; gap: 10px; }
+    .ch-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      font-family: var(--ui-font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .ch-title { margin: 0; font-size: 16.5px; font-weight: 700; color: var(--ui-card-fg); line-height: 1.3; }
+    .ch-sub { font-size: 12px; color: var(--ui-muted-fg); margin-top: 2px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .p-blue { background: var(--tint-blue); color: var(--c-blue); }
+    .p-teal { background: var(--tint-teal); color: var(--c-teal); }
+    .p-amber { background: var(--tint-amber); color: var(--c-amber); }
+    .p-violet { background: var(--tint-violet); color: var(--c-violet); }
+    .p-rose { background: var(--tint-rose); color: var(--c-rose); }
+
+    .visual-block {
+      margin-bottom: 18px;
+      padding-bottom: 18px;
+      border-bottom: 1px dashed var(--ui-border);
+      scroll-margin-top: 16px;
+    }
+    .visual-block:last-of-type {
+      margin-bottom: 0;
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+    .vb-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .vb-title-group { display: flex; align-items: center; gap: 8px; }
+    .vb-code {
+      font-family: var(--ui-font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--tint-slate);
+      color: var(--c-blue);
+    }
+    .vb-title { margin: 0; font-size: 14.5px; font-weight: 700; color: var(--ui-card-fg); }
+    .vb-caption { font-size: 12px; color: var(--ui-muted-fg); }
+
+    .svg-frame {
+      background: var(--svg-canvas);
+      border: 1px solid var(--ui-border);
+      border-radius: 7px;
+      padding: clamp(8px, 1.2vw, 14px);
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin-bottom: 10px;
+    }
+    .svg-frame svg {
+      display: block;
+      width: 100%;
+      min-width: 620px;
+      max-width: 1160px;
+      margin: 0 auto;
+      height: auto;
+    }
+
+    .s-h { font-family: var(--ui-font-sans); font-weight: 700; font-size: 12.5px; fill: var(--ui-card-fg); }
+    .s-m { font-family: var(--ui-font-sans); font-weight: 600; font-size: 11.5px; fill: var(--ui-card-fg); }
+    .s-t { font-family: var(--ui-font-sans); font-size: 11px; fill: var(--ui-muted-fg); }
+    .s-tag { font-family: var(--ui-font-mono); font-weight: 700; font-size: 10.5px; }
+    .s-line { stroke: var(--ui-border); stroke-width: 1.5; fill: none; }
+
+    .formula-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 10px;
+    }
+    .formula-card {
+      padding: 8px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--ui-border);
+      background: var(--ui-card);
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--ui-muted-fg);
+    }
+    .formula-eq {
+      font-family: var(--ui-font-mono);
+      font-size: 11.8px;
+      font-weight: 700;
+      color: var(--c-blue);
+      margin: 2px 0 3px;
+      word-break: break-word;
+    }
+
+    .takeaway-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+    }
+    .takeaway-row.cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .tk-card {
+      padding: 9px 11px;
+      border-radius: 6px;
+      background: var(--tint-slate);
+      font-size: 12.3px;
+      line-height: 1.55;
+      color: var(--ui-muted-fg);
+    }
+    .tk-card strong { color: var(--ui-card-fg); font-weight: 600; }
+    .tk-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+    .k-pain { color: var(--c-rose); }
+    .k-mech { color: var(--c-blue); }
+    .k-trade { color: var(--c-teal); }
+    .k-num { color: var(--c-amber); }
+
+    .probe-bar {
+      margin-top: 14px;
+      padding: 9px 12px;
+      border-radius: 6px;
+      background: var(--ui-accent);
+      font-size: 12.5px;
+      color: var(--ui-card-fg);
+      line-height: 1.55;
+    }
+    .probe-bar b { color: var(--ui-accent-fg); }
+
+    .table-wrap {
+      border: 1px solid var(--ui-border);
+      border-radius: 7px;
+      overflow-x: auto;
+      margin-top: 14px;
+      margin-bottom: 14px;
+    }
+    table.matrix {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 640px;
+      font-size: 12.5px;
+    }
+    table.matrix th {
+      text-align: left;
+      padding: 9px 12px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ui-muted-fg);
+      background: var(--tint-slate);
+      border-bottom: 1px solid var(--ui-border);
+      white-space: nowrap;
+    }
+    table.matrix td {
+      padding: 10px 12px;
+      vertical-align: top;
+      border-bottom: 1px solid var(--ui-border);
+      color: var(--ui-fg);
+      line-height: 1.55;
+    }
+    table.matrix tr:last-child td { border-bottom: none; }
+
+    .qa-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .qa-item {
+      border: 1px solid var(--ui-border);
+      border-radius: 7px;
+      padding: 13px 14px;
+      background: var(--ui-card);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .qa-q {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ui-card-fg);
+      line-height: 1.45;
+    }
+    .qa-steps {
+      margin: 0;
+      padding-left: 17px;
+      font-size: 12.3px;
+      color: var(--ui-muted-fg);
+      line-height: 1.58;
+    }
+    .qa-steps li { margin-bottom: 4px; }
+    .qa-steps strong { color: var(--ui-card-fg); }
+    .qa-win {
+      margin-top: auto;
+      padding: 6px 9px;
+      border-radius: 5px;
+      background: var(--ui-accent);
+      font-size: 11.8px;
+      color: var(--ui-card-fg);
+    }
+    .qa-win b { color: var(--ui-accent-fg); }
+
+    code.ic {
+      font-family: var(--ui-font-mono);
+      font-size: 11.5px;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: var(--ui-muted);
+      color: var(--ui-card-fg);
+    }
+
+    @container main (min-width: 1160px) {
+      .qa-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @container main (max-width: 740px) {
+      .takeaway-row,
+      .formula-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @container main (max-width: 680px) {
+      .kpi-strip,
+      .qa-grid {
+        grid-template-columns: 1fr;
+      }
+      .svg-frame::after {
+        content: "← 左右滑动查看完整原理图 →";
+        display: block;
+        text-align: center;
+        font-size: 11px;
+        color: var(--ui-muted-fg);
+        margin-top: 6px;
+      }
+    }
+
+    @container main (max-width: 560px) {
+      .takeaway-row,
+      .takeaway-row.cols-2,
+      .formula-strip {
+        grid-template-columns: 1fr;
+      }
+      .table-wrap {
+        border: none;
+        overflow-x: visible;
+      }
+      table.matrix {
+        min-width: 0;
+        display: block;
+      }
+      table.matrix thead {
+        display: none;
+      }
+      table.matrix tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      table.matrix tr {
+        display: block;
+        border: 1px solid var(--ui-border);
+        border-radius: 7px;
+        padding: 10px 12px;
+        background: var(--ui-card);
+      }
+      table.matrix td {
+        display: block;
+        padding: 4px 0;
+        border-bottom: none;
+      }
+      table.matrix td[data-label]::before {
+        content: attr(data-label) "：";
+        font-weight: 600;
+        color: var(--ui-muted-fg);
+        font-size: 11.5px;
+      }
+    }
+
+    @media (max-width: 1024px) {
+      html.is-standalone .book-layout {
+        grid-template-columns: 1fr;
+        padding: 10px 14px 48px;
+        gap: 14px;
+      }
+      html.is-standalone .toc-sidebar {
+        position: sticky;
+        top: 8px;
+        z-index: 30;
+        max-height: none;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      }
+      .toc-brand,
+      .toc-sub-group {
+        display: none;
+      }
+      .toc-nav {
+        flex: 1;
+        min-width: 0;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        gap: 4px;
+        padding-bottom: 1px;
+      }
+      .toc-link {
+        white-space: nowrap;
+        flex-shrink: 0;
+        padding: 5px 8px;
+      }
+      .toc-tools {
+        flex-shrink: 0;
+        padding-top: 0;
+        border-top: none;
+        padding-left: 8px;
+        border-left: 1px solid var(--ui-border);
+      }
+      .btn-mini {
+        flex: none;
+        padding: 0 8px;
+      }
+      .chapter, .visual-block {
+        scroll-margin-top: 66px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .toc-tools {
+        display: none;
+      }
+      .ch-title {
+        font-size: 15px;
+      }
+      .vb-title {
+        font-size: 13.5px;
+      }
+    }
+
+    @media print {
+      html, body { background: #fff !important; color: #0f172a !important; font-size: 10pt; }
+      .toc-sidebar { display: none !important; }
+      html.is-standalone .book-layout { display: block !important; max-width: none !important; padding: 0 !important; }
+      .chapter, .visual-block, .qa-item, .hero { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="book-layout">
+    <!-- Left Sticky TOC (Standalone Browser Mode) -->
+    <aside class="toc-sidebar" aria-label="章节目录">
+      <div class="toc-brand">
+        <a href="../../index.html" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--c-blue);text-decoration:none;margin-bottom:5px;">← 返回 LLM 专题库</a>
+        <div>后训练与强化学习</div>
+        <span>SFT / RLVR 原理与训推一体图解</span>
+      </div>
+      <nav class="toc-nav">
+        <a class="toc-link is-active" href="#ch0"><span class="toc-num">00</span>四层全景架构</a>
+        <a class="toc-link" href="#ch1"><span class="toc-num">01</span>能力演进与 SFT 核心</a>
+        <div class="toc-sub-group">
+          <a class="toc-sub" href="#v1a">1A · 能力演进全链路</a>
+          <a class="toc-sub" href="#v1b">1B · SFT Packing 与掩码</a>
+        </div>
+        <a class="toc-link" href="#ch2"><span class="toc-num">02</span>对齐算法与 RLVR 沙箱</a>
+        <div class="toc-sub-group">
+          <a class="toc-sub" href="#v2a">2A · PPO / GRPO / DPO 对比</a>
+          <a class="toc-sub" href="#v2b">2B · RLVR 高并发验证流水线</a>
+        </div>
+        <a class="toc-link" href="#ch3"><span class="toc-num">03</span>训推一体引擎与加速</a>
+        <div class="toc-sub-group">
+          <a class="toc-sub" href="#v3a">3A · 分离式 vs 共置混布</a>
+          <a class="toc-sub" href="#v3b">3B · Rollout 长尾 Straggler</a>
+          <a class="toc-sub" href="#v3c">3C · Actor 权重高速热同步</a>
+          <a class="toc-sub" href="#v3d">3D · Off-Policy 异步与陈旧度</a>
+        </div>
+        <a class="toc-link" href="#ch4"><span class="toc-num">04</span>奖励改进与稳定性治理</a>
+        <div class="toc-sub-group">
+          <a class="toc-sub" href="#v4a">4A · PRM/ORM 与 Dr.GRPO/DAPO</a>
+          <a class="toc-sub" href="#v4b">4B · 防 Reward Hacking 闭环</a>
+        </div>
+        <a class="toc-link" href="#ch5"><span class="toc-num">05</span>多阶段配方与数据飞轮</a>
+        <a class="toc-link" href="#ch6"><span class="toc-num">06</span>选型矩阵与工程 FAQ</a>
+      </nav>
+      <div class="toc-tools">
+        <button type="button" class="btn-mini" id="themeToggle">深色模式</button>
+        <button type="button" class="btn-mini" onclick="window.print()">打印 PDF</button>
+      </div>
+    </aside>
+
+    <!-- Main Visual Book Content -->
+    <main class="main-col">
+      <!-- Hero -->
+      <section class="hero">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <span class="eyebrow" style="margin-bottom:0;">TOPIC 03 · 后训练与强化学习（SFT / RLVR）</span>
+          <a href="../../index.html" style="font-size:12px;font-weight:600;color:var(--c-blue);text-decoration:none;">← LLM 专题首页</a>
+        </div>
+        <h1>后训练与强化学习（SFT / RLVR）：对齐算法、训推一体引擎与长思考推理演进图解</h1>
+        <p class="hero-lead">
+          面向大规模后训练与推理模型（Reasoning Model）研发的系统工程参考：全文 <strong>12 张核心原理图</strong>，完整打通从 <strong>SFT Sequence Packing 与精细掩码</strong>、<strong>DPO / PPO / GRPO / Dr.GRPO / DAPO 对齐算法演进</strong>、<strong>RLVR 可验证沙箱流水线</strong>，到 <strong>HybridEngine 训推一体混布、Rollout 长尾加速、权重秒级热同步、有界陈旧度异步 RL</strong>，以及防 Reward Hacking / 熵坍缩治理与多阶段合成数据飞轮。
+        </p>
+        <div class="kpi-strip">
+          <div class="kpi-item">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--c-blue);"></span>大规模 RL 单步耗时账本</div>
+            <div class="kpi-val">T_step = T_rollout (60%~75%) + T_verify + T_train + T_sync</div>
+            <div class="kpi-sub">长思维链采样主导集群开销，消除 Rollout 长尾是第一工程杠杆</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--c-teal);"></span>对齐范式能力跃迁</div>
+            <div class="kpi-val">SFT 模仿 → RLHF 偏好 → RLVR 可验证推理涌现</div>
+            <div class="kpi-sub">确定性规则/沙箱验证突破 RM 瓶颈，激活自我反思与回溯</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--c-amber);"></span>生产 RL 稳定性底线</div>
+            <div class="kpi-val">权重同步 1~3s · 动态采样零废组 · 零熵坍缩 / 零刷分</div>
+            <div class="kpi-sub">Clip-Higher + 长度重复监测 + 异步有界陈旧度保障稳态收敛</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 0: 4-LAYER ARCHITECTURE -->
+      <section class="chapter" id="ch0">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-blue">00</span>
+            <div>
+              <h2 class="ch-title">大模型后训练与强化学习四层全景架构</h2>
+              <div class="ch-sub">自底向上协同数据验证沙箱、对齐与 RL 算法、训推一体分布式引擎与全链路稳定性治理</div>
+            </div>
+          </div>
+          <span class="pill p-blue">图 01 · 全局骨架</span>
+        </div>
+
+        <div class="svg-frame">
+          <svg viewBox="0 0 860 330" role="img" aria-label="大模型后训练与强化学习四层全景架构图">
+            <!-- Top workload bar -->
+            <rect x="8" y="8" width="630" height="42" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+            <text x="20" y="25" class="s-tag" fill="var(--c-violet)">POST-TRAINING &amp; RL WORKLOADS 后训练任务形态</text>
+            <text x="20" y="41" class="s-t">指令微调 SFT · 人类偏好对齐 RLHF / DPO · 数学/代码长思考 RLVR · 多轮 Agent 环境交互 RL</text>
+
+            <path class="s-line" d="M 323 50 L 323 64" />
+            <polygon points="319,61 327,61 323,67" fill="var(--ui-muted-fg)" />
+
+            <!-- L4: Stability & Anti-Reward Hacking Governance -->
+            <rect x="8" y="68" width="484" height="54" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.45" />
+            <text x="20" y="89" class="s-h">L4 · 稳定性与防 Reward Hacking 治理层（Governance &amp; Safety）</text>
+            <text x="20" y="108" class="s-t">Reward / Entropy / Length / KL 监控 · 长度与重复惩罚 · 动态 KL 系数与熔断回滚</text>
+            <rect x="502" y="68" width="136" height="54" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="514" y="89" class="s-m">核心目标</text>
+            <text x="514" y="108" class="s-t">稳收敛 · 防刷分</text>
+
+            <path class="s-line" d="M 250 122 L 250 134" />
+            <polygon points="246,131 254,131 250,137" fill="var(--ui-muted-fg)" />
+
+            <!-- L3: Hybrid Training-Inference Engine -->
+            <rect x="8" y="138" width="484" height="54" rx="6" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-opacity="0.45" />
+            <text x="20" y="159" class="s-h">L3 · 训推一体分布式引擎层（Hybrid RL Engine）</text>
+            <text x="20" y="178" class="s-t">vLLM / SGLang Rollout + Megatron / FSDP 训练 · 显存 Sleep 复用 · 秒级权重热同步</text>
+            <rect x="502" y="138" width="136" height="54" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="514" y="159" class="s-m">核心目标</text>
+            <text x="514" y="178" class="s-t">消长尾 · 提算效</text>
+
+            <path class="s-line" d="M 250 192 L 250 204" />
+            <polygon points="246,201 254,201 250,207" fill="var(--ui-muted-fg)" />
+
+            <!-- L2: Alignment & RL Algorithms -->
+            <rect x="8" y="208" width="484" height="54" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.45" />
+            <text x="20" y="229" class="s-h">L2 · 对齐与强化学习算法层（SFT / DPO / PPO / GRPO / DAPO）</text>
+            <text x="20" y="248" class="s-t">Packing + Loss Mask · 隐式偏好优化 · 组内相对优势无 Critic · Dynamic Sampling</text>
+            <rect x="502" y="208" width="136" height="54" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="514" y="229" class="s-m">核心目标</text>
+            <text x="514" y="248" class="s-t">破模仿上限 · 涌现</text>
+
+            <path class="s-line" d="M 250 262 L 250 274" />
+            <polygon points="246,271 254,271 250,277" fill="var(--ui-muted-fg)" />
+
+            <!-- L1: Data & Verifiable Environment -->
+            <rect x="8" y="278" width="484" height="44" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+            <text x="20" y="297" class="s-h">L1 · 数据与可验证环境层（Data &amp; Verifiable Sandbox）</text>
+            <text x="20" y="313" class="s-t">SFT 精调语料 · 人类偏好对 (y_w, y_l) · SymPy 数学验证器 · gVisor/Firecracker 沙箱池</text>
+            <rect x="502" y="278" width="136" height="44" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="514" y="297" class="s-m">基础约束</text>
+            <text x="514" y="313" class="s-t">高并发 · 确定奖励</text>
+
+            <!-- Right Cross-cutting Pillar -->
+            <rect x="654" y="8" width="198" height="314" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.45" />
+            <text x="668" y="30" class="s-tag" fill="var(--c-rose)">CROSS-CUTTING 纵贯闭环</text>
+            <text x="668" y="48" class="s-h">观测 · 算效 · 数据飞轮</text>
+            <line x1="668" y1="60" x2="838" y2="60" stroke="var(--c-rose)" stroke-opacity="0.25" />
+
+            <text x="668" y="82" class="s-m">1. 核心曲线四维观测</text>
+            <text x="668" y="98" class="s-t">Reward / Entropy / KL 走势</text>
+            <text x="668" y="113" class="s-t">响应长度分布与截断率监控</text>
+
+            <text x="668" y="142" class="s-m">2. 训推吞吐与长尾剖析</text>
+            <text x="668" y="158" class="s-t">Rollout / Verify / Sync 占比</text>
+            <text x="668" y="173" class="s-t">组内 Straggler 气泡追踪</text>
+
+            <text x="668" y="202" class="s-m">3. 合成数据迭代飞轮</text>
+            <text x="668" y="218" class="s-t">RL 优质推理轨迹拒绝采样</text>
+            <text x="668" y="233" class="s-t">蒸馏回流 SFT 迭代底座</text>
+
+            <rect x="668" y="268" width="170" height="40" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="678" y="285" class="s-tag" fill="var(--ui-card-fg)">核心效率公式：有效样本率</text>
+            <text x="678" y="300" class="s-t">= Rollout 吞吐 × 有效组占比</text>
+
+            <!-- Dashed cross links -->
+            <path class="s-line" d="M 638 95 L 654 95 M 638 165 L 654 165 M 638 235 L 654 235 M 638 300 L 654 300" stroke-dasharray="3 2" />
+          </svg>
+        </div>
+
+        <div class="takeaway-row">
+          <div class="tk-card"><div class="tk-kicker k-pain">后训练与预训练的本质差异</div>预训练是纯静态数据前反向计算密集型任务；而在线强化学习是<strong>“高并发自回归生成（Memory-Bound）+ 异构外部沙箱求值 + 分布式梯度更新（Compute-Bound）”</strong>三段紧耦合异构系统。</div>
+          <div class="tk-card"><div class="tk-kicker k-mech">算法与系统协同演化</div>从 4 模型 PPO 简化为无 Critic 的 <strong>GRPO / DAPO</strong>，不仅砍掉 25%~40% 显存与 Value Model 调参成本，更通过组采样天然放大了推理引擎并发批处理优势。</div>
+          <div class="tk-card"><div class="tk-kicker k-num">算力分配的真实账本</div>在 16K~64K 长思维链 RLVR 训练中，<strong>Rollout 推理采样消耗 60%~75% 的总 GPU 时间</strong>；因此优化推理吞吐、打散长尾与压缩权重同步，比单纯提升 Actor MFU 收益高出一个量级。</div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 1: CAPABILITY EVOLUTION & SFT ENGINEERING -->
+      <section class="chapter" id="ch1">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-blue">01</span>
+            <div>
+              <h2 class="ch-title">后训练能力演进全链路与 SFT 工程核心</h2>
+              <div class="ch-sub">从 Base 底座到长思考推理模型的范式跃迁，以及 SFT 消除 Padding 浪费与防止跨样本串扰的底层机制</div>
+            </div>
+          </div>
+          <span class="pill p-blue">图 02 ~ 图 03 · 范式与 SFT</span>
+        </div>
+
+        <!-- SVG 02 (1A): Evolution Pipeline -->
+        <div class="visual-block" id="v1a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 02</span>
+              <h3 class="vb-title">后训练能力演进全链路（Base → SFT → RLHF → RLVR / 推理模型）</h3>
+            </div>
+            <span class="vb-caption">四阶段目标函数、数据信号与推理涌现机制演进，实现从 Train-Time 到 Test-Time Scaling 的跨越</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 300" role="img" aria-label="大模型后训练从 Base 到 SFT、RLHF 与 RLVR 推理模型演进全链路图">
+              <!-- Stage 1: Base -->
+              <rect x="10" y="14" width="188" height="162" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <rect x="20" y="24" width="66" height="18" rx="4" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="29" y="37" class="s-tag" fill="var(--ui-muted-fg)">STAGE 0</text>
+              <text x="20" y="60" class="s-h">Base 预训练底座</text>
+              <text x="20" y="78" class="s-t">目标：Next-Token 预测</text>
+              <text x="20" y="94" class="s-t">数据：万亿级互联网语料</text>
+              <line x1="20" y1="106" x2="188" y2="106" stroke="var(--ui-border)" />
+              <text x="20" y="124" class="s-m">能力：世界知识与续写</text>
+              <text x="20" y="142" class="s-t">局限：不懂指令格式、不识</text>
+              <text x="20" y="157" class="s-t">对话边界，易无限续写复读</text>
+
+              <path d="M 198 95 L 222 95" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="219,91 227,95 219,99" fill="var(--c-blue)" />
+
+              <!-- Stage 2: SFT -->
+              <rect x="228" y="14" width="188" height="162" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.55" />
+              <rect x="238" y="24" width="66" height="18" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="247" y="37" class="s-tag" fill="var(--c-blue)">STAGE 1</text>
+              <text x="238" y="60" class="s-h" fill="var(--c-blue)">SFT 监督微调</text>
+              <text x="238" y="78" class="s-t">目标：模仿最优示范轨迹</text>
+              <text x="238" y="94" class="s-t">数据：10K~1M 高质量问答</text>
+              <line x1="238" y1="106" x2="406" y2="106" stroke="var(--c-blue)" stroke-opacity="0.25" />
+              <text x="238" y="124" class="s-m">能力：指令遵循与格式激活</text>
+              <text x="238" y="142" class="s-t">局限：行为克隆天花板，仅</text>
+              <text x="238" y="157" class="s-t">记表层路径，缺泛化探索</text>
+
+              <path d="M 416 95 L 440 95" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="437,91 445,95 437,99" fill="var(--c-teal)" />
+
+              <!-- Stage 3: RLHF / DPO -->
+              <rect x="446" y="14" width="188" height="162" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.55" />
+              <rect x="456" y="24" width="66" height="18" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="465" y="37" class="s-tag" fill="var(--c-teal)">STAGE 2</text>
+              <text x="456" y="60" class="s-h" fill="var(--c-teal)">RLHF / DPO 偏好对齐</text>
+              <text x="456" y="78" class="s-t">目标：拉大好坏回答概率差</text>
+              <text x="456" y="94" class="s-t">数据：偏好对 (y_w &gt; y_l) + RM</text>
+              <line x1="456" y1="106" x2="624" y2="106" stroke="var(--c-teal)" stroke-opacity="0.25" />
+              <text x="456" y="124" class="s-m">能力：有用性、风格与安全</text>
+              <text x="456" y="142" class="s-t">局限：主观 RM 易被刷分，</text>
+              <text x="456" y="157" class="s-t">难给复杂推理提供准确信号</text>
+
+              <path d="M 634 95 L 658 95" stroke="var(--c-violet)" stroke-width="1.8" />
+              <polygon points="655,91 663,95 655,99" fill="var(--c-violet)" />
+
+              <!-- Stage 4: RLVR / Reasoning -->
+              <rect x="664" y="14" width="186" height="162" rx="6" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-width="1.6" />
+              <rect x="674" y="24" width="66" height="18" rx="4" fill="var(--ui-card)" stroke="var(--c-violet)" />
+              <text x="683" y="37" class="s-tag" fill="var(--c-violet)">STAGE 3</text>
+              <text x="674" y="60" class="s-h" fill="var(--c-violet)">RLVR 可验证推理 RL</text>
+              <text x="674" y="78" class="s-t">目标：规则/沙箱最终正确率</text>
+              <text x="674" y="94" class="s-t">数据：数学题 / 代码单测集</text>
+              <line x1="674" y1="106" x2="840" y2="106" stroke="var(--c-violet)" stroke-opacity="0.3" />
+              <text x="674" y="124" class="s-m" fill="var(--c-violet)">能力：长思维链自主搜索</text>
+              <text x="674" y="142" class="s-t">突破：绕开人类示范上限，</text>
+              <text x="674" y="157" class="s-t">以算力换推理深度涌现</text>
+
+              <!-- Bottom Panel: RLVR Long-CoT Emergence -->
+              <rect x="10" y="190" width="840" height="98" rx="7" fill="var(--ui-card)" stroke="var(--c-violet)" stroke-opacity="0.45" />
+              <text x="22" y="211" class="s-h" fill="var(--c-violet)">RLVR 激发长思维链（Long-CoT）与自我反思涌现机制（Test-Time Scaling 演进）</text>
+
+              <rect x="22" y="224" width="184" height="52" rx="5" fill="var(--tint-blue)" />
+              <text x="32" y="242" class="s-m" fill="var(--c-blue)">1. 初始试错与路径发散</text>
+              <text x="32" y="258" class="s-t">单 Prompt 采样 G 条轨迹，</text>
+              <text x="32" y="271" class="s-t">长链条更易命中隐藏解法</text>
+
+              <path d="M 206 250 L 226 250" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="223,246 231,250 223,254" fill="var(--c-violet)" />
+
+              <rect x="232" y="224" width="190" height="52" rx="5" fill="var(--tint-teal)" />
+              <text x="242" y="242" class="s-m" fill="var(--c-teal)">2. 正确率驱动长度自然增长</text>
+              <text x="242" y="258" class="s-t">无需人工写 CoT 模板，RL</text>
+              <text x="242" y="271" class="s-t">自发分配更多 Thinking Token</text>
+
+              <path d="M 422 250 L 442 250" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="439,246 447,250 439,254" fill="var(--c-violet)" />
+
+              <rect x="448" y="224" width="194" height="52" rx="5" fill="var(--tint-amber)" />
+              <text x="458" y="242" class="s-m" fill="var(--c-amber)">3. 反思 / 回溯（Aha Moment）</text>
+              <text x="458" y="258" class="s-t">涌现验算、推翻错误假设、</text>
+              <text x="458" y="271" class="s-t">换元重算等元认知搜索行为</text>
+
+              <path d="M 642 250 L 662 250" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="659,246 667,250 659,254" fill="var(--c-violet)" />
+
+              <rect x="668" y="224" width="170" height="52" rx="5" fill="var(--tint-violet)" />
+              <text x="678" y="242" class="s-m" fill="var(--c-violet)">4. Test-Time Scaling</text>
+              <text x="678" y="258" class="s-t">推理预算从 2K → 32K+，</text>
+              <text x="678" y="271" class="s-t">AIME / 竞赛代码曲线持续涨点</text>
+            </svg>
+          </div>
+
+          <div class="formula-strip">
+            <div class="formula-card">
+              <div><strong>SFT 交叉熵（仅回复段）</strong></div>
+              <div class="formula-eq">L_SFT = − Σ_{t∈Resp} log π_θ(y_t | x, y_{&lt;t})</div>
+              <div>本质是最大似然行为克隆（Imitation Learning），受限于示范数据覆盖度与暴露偏差（Exposure Bias）。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>KL 约束强化学习目标</strong></div>
+              <div class="formula-eq">max E[r(x, y)] − β · D_KL(π_θ ‖ π_ref)</div>
+              <div>通过参考策略 <code class="ic">π_ref</code> 的 KL 惩罚防止策略在最大化奖励时语言退化或灾难性遗忘。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>RLVR 确定性奖励定义</strong></div>
+              <div class="formula-eq">r(x, y) = r_acc(Verify(y)) + λ · r_fmt(y)</div>
+              <div>用符号验算或单元测试替换神经网络 RM，从根本上消除 Reward Model 的分布外拟合误差。</div>
+            </div>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">SFT 记路径 vs RL 泛化能力</div>多项实证表明：<strong>SFT 擅长注入格式与领域风格，但容易“死记训练题解”</strong>；而在线 RL 通过在自身策略分布上反复采样试错，显著提升 OOD（分布外）难题的泛化求解率。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">冷启动为何仍需少量 SFT</div>纯 Base 模型直接上 RLVR（如 R1-Zero 路线）虽能涌现反思，但易出现中英混杂与可读性差；注入数千条结构化 <strong>Cold-Start Long-CoT SFT</strong> 可先锚定输出规范，再大幅加速 RL 收敛。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">RLHF 与 RLVR 并非替代关系</div><strong>RLVR</strong> 专攻有客观真值的数学、编程、逻辑与工具调用任务；<strong>RLHF / 通用 RM</strong> 仍不可替代地负责创意写作、开放对话品味与价值观安全对齐，终局模型必为二者融合。</div>
+          </div>
+        </div>
+
+        <!-- SVG 03 (1B): SFT Sequence Packing, Block-Diagonal Mask & Loss Masking -->
+        <div class="visual-block" id="v1b">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 03</span>
+              <h3 class="vb-title">SFT 工程核心：Sequence Packing、Block-Diagonal Mask 与 Assistant Loss Masking</h3>
+            </div>
+            <span class="vb-caption">用 FFD 拼包消除 50%+ Padding 算力空转，借 FlashAttn Varlen 隔离跨样本注意力，严控仅回复段反传梯度</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 302" role="img" aria-label="SFT Sequence Packing、Block-Diagonal Mask 与 Assistant Loss Masking 原理图">
+              <!-- Left Panel: Padding vs FFD Sequence Packing -->
+              <rect x="8" y="8" width="436" height="286" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="30" class="s-h">① 传统 Padding 算力黑洞 vs FFD Sequence Packing 拼包</text>
+
+              <!-- Padding -->
+              <text x="20" y="52" class="s-tag" fill="var(--c-rose)">传统 Padding（按批内最长样本补零，无效计算高达 50%~75%）</text>
+              <rect x="20" y="60" width="126" height="20" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="32" y="74" class="s-t" fill="var(--c-blue)">Sample A (1.5K)</text>
+              <rect x="148" y="60" width="284" height="20" rx="3" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="3 2" /><text x="234" y="74" class="s-t" fill="var(--c-rose)">&lt;pad&gt; 空转算力与显存</text>
+
+              <rect x="20" y="85" width="90" height="20" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="26" y="99" class="s-t" fill="var(--c-teal)">Sample B (1K)</text>
+              <rect x="112" y="85" width="320" height="20" rx="3" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="3 2" /><text x="218" y="99" class="s-t" fill="var(--c-rose)">&lt;pad&gt; 空转算力与显存</text>
+
+              <rect x="20" y="110" width="194" height="20" rx="3" fill="var(--tint-violet)" stroke="var(--c-violet)" /><text x="58" y="124" class="s-t" fill="var(--c-violet)">Sample C (2.3K)</text>
+              <rect x="216" y="110" width="216" height="20" rx="3" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="3 2" /><text x="276" y="124" class="s-t" fill="var(--c-rose)">&lt;pad&gt; 空转算力</text>
+
+              <!-- Arrow down -->
+              <path d="M 226 134 L 226 150" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="222,147 230,147 226,153" fill="var(--c-teal)" />
+
+              <!-- Packing -->
+              <text x="20" y="168" class="s-tag" fill="var(--c-teal)">FFD Bin-Packing 拼包（有效 Token 占比 96%+ · 吞吐提升 2.5×~4×）</text>
+              <rect x="20" y="177" width="144" height="28" rx="3" fill="var(--tint-violet)" stroke="var(--c-violet)" /><text x="42" y="195" class="s-m" fill="var(--c-violet)">Sample C (2.3K)</text>
+              <rect x="166" y="177" width="114" height="28" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="180" y="195" class="s-m" fill="var(--c-blue)">Sample A (1.5K)</text>
+              <rect x="282" y="177" width="84" height="28" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="292" y="195" class="s-m" fill="var(--c-teal)">B (1K)</text>
+              <rect x="368" y="177" width="44" height="28" rx="3" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="378" y="195" class="s-t" fill="var(--c-amber)">D</text>
+              <rect x="414" y="177" width="18" height="28" rx="3" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+
+              <!-- cu_seqlens & RoPE reset metadata -->
+              <rect x="20" y="216" width="412" height="66" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="30" y="234" class="s-m">FlashAttention Varlen 元数据与 RoPE 位置隔离：</text>
+              <text x="30" y="252" class="s-tag" fill="var(--c-blue)">cu_seqlens = [0, 2300, 3800, 4800, 5120]（零拷贝变长索引）</text>
+              <text x="30" y="269" class="s-t">position_ids 每样本独立归零 [0..L_c−1, 0..L_a−1, 0..L_b−1]，防位置编码漂移</text>
+
+              <!-- Right Top: Block-Diagonal Attention Mask -->
+              <rect x="458" y="8" width="394" height="156" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="470" y="29" class="s-h">② Block-Diagonal Causal Mask（严防跨样本串扰）</text>
+
+              <!-- 3x3 Matrix Visualization -->
+              <rect x="474" y="42" width="108" height="108" rx="4" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <!-- Block C (top-left) -->
+              <polygon points="476,44 476,80 512,80" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-width="1.3" />
+              <text x="480" y="75" class="s-tag" fill="var(--c-violet)">C</text>
+              <!-- Block A (mid) -->
+              <polygon points="512,80 512,116 548,116" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.3" />
+              <text x="516" y="111" class="s-tag" fill="var(--c-blue)">A</text>
+              <!-- Block B (bottom-right) -->
+              <polygon points="548,116 548,148 580,148" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.3" />
+              <text x="552" y="144" class="s-tag" fill="var(--c-teal)">B</text>
+              <!-- Forbidden cross-sample area markers -->
+              <text x="482" y="110" class="s-t" fill="var(--c-rose)">× −∞</text>
+              <text x="482" y="142" class="s-t" fill="var(--c-rose)">× −∞</text>
+              <text x="518" y="142" class="s-t" fill="var(--c-rose)">× −∞</text>
+
+              <!-- Explanation right of matrix -->
+              <text x="596" y="58" class="s-m">块对角隔离核心原则：</text>
+              <text x="596" y="76" class="s-t">• 仅样本内部保留因果下三角</text>
+              <text x="596" y="93" class="s-t">• 跨样本区域严格遮蔽 (−∞)</text>
+              <text x="596" y="110" class="s-t">• 直接传 <tspan font-weight="700" fill="var(--c-blue)">cu_seqlens</tspan> 给</text>
+              <text x="596" y="125" class="s-t">  flash_attn_varlen_func，</text>
+              <text x="596" y="140" class="s-t">  免构造 O(S²) 显式 Mask 矩阵</text>
+
+              <!-- Right Bottom: Assistant Loss Masking -->
+              <rect x="458" y="174" width="394" height="120" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="470" y="195" class="s-h">③ Multi-Turn Assistant Loss Masking（精细损失掩码）</text>
+
+              <!-- Token sequence blocks -->
+              <rect x="470" y="206" width="66" height="30" rx="3" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="478" y="225" class="s-t">Sys+Usr1</text>
+
+              <rect x="540" y="206" width="82" height="30" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.4" />
+              <text x="548" y="225" class="s-m" fill="var(--c-teal)">Asst1+&lt;eos&gt;</text>
+
+              <rect x="626" y="206" width="56" height="30" rx="3" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="635" y="225" class="s-t">User2</text>
+
+              <rect x="686" y="206" width="106" height="30" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.4" />
+              <text x="694" y="225" class="s-m" fill="var(--c-teal)">Asst2+&lt;eos&gt;</text>
+
+              <rect x="796" y="206" width="44" height="30" rx="3" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="2 2" />
+              <text x="802" y="225" class="s-t" fill="var(--c-rose)">Pad</text>
+
+              <!-- Mask values row -->
+              <text x="478" y="253" class="s-tag" fill="var(--ui-muted-fg)">m=0 (-100)</text>
+              <text x="556" y="253" class="s-tag" fill="var(--c-teal)">m=1 (计Loss)</text>
+              <text x="636" y="253" class="s-tag" fill="var(--ui-muted-fg)">m=0</text>
+              <text x="706" y="253" class="s-tag" fill="var(--c-teal)">m=1 (计Loss)</text>
+              <text x="804" y="253" class="s-tag" fill="var(--c-rose)">m=0</text>
+
+              <text x="470" y="278" class="s-t">工程要点：按 <tspan font-weight="700" fill="var(--c-blue)">全 Batch 有效 Token 数</tspan> 归约（防短样本权重偏大）</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">跨样本 Attention 污染陷阱</div>早期简化版 Packing 直接用 <code class="ic">&lt;eos&gt;</code> 拼接样本但不加块对角掩码，导致后一条样本“偷看”前一条的上下文，严重损害多轮边界感与长文本检索精度；现代框架必配 <strong>FlashAttn Varlen</strong>。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">Token-Level vs Sample-Level 损失平均</div>当一条 Pack 内拼入 1 条长样本与 5 条短样本时，若按“先每条序列求平均再对微批求平均”会导致短样本单个 Token 梯度放大 5×；应采用 <strong>全局有效 Token 数做分母</strong> 的 Token-Mean 归一化。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">必须保留 &lt;eos&gt; 的 Loss 计算</div>Assistant Mask 绝不可误遮回复末尾的 <code class="ic">&lt;eos&gt;</code> / <code class="ic">&lt;|im_end|&gt;</code> 终止符；一旦屏蔽终止符梯度，微调后模型会出现无法停机、无休止生成幻觉的致命退化。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 2: ALIGNMENT ALGORITHMS & RLVR SANDBOX -->
+      <section class="chapter" id="ch2">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-teal">02</span>
+            <div>
+              <h2 class="ch-title">对齐算法架构对比与 RLVR 高并发沙箱验证体系</h2>
+              <div class="ch-sub">拆解 PPO、GRPO 与 DPO 的显存/吞吐/能力上限权衡，以及数学与代码确定性奖励的工业级沙箱流水线</div>
+            </div>
+          </div>
+          <span class="pill p-teal">图 04 ~ 图 05 · 算法与验证器</span>
+        </div>
+
+        <!-- SVG 04 (2A): PPO vs GRPO vs DPO -->
+        <div class="visual-block" id="v2a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 04</span>
+              <h3 class="vb-title">在线 RL 与离线对齐算法架构对比（PPO vs GRPO vs DPO）</h3>
+            </div>
+            <span class="vb-caption">4 模型全量 PPO vs 无 Critic 组相对优势 GRPO vs 无在线采样的 DPO 闭式隐式奖励对比</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 314" role="img" aria-label="PPO、GRPO 与 DPO 对齐算法架构显存与数据流对比图">
+              <!-- Column 1: PPO (4 Models) -->
+              <rect x="8" y="8" width="272" height="298" rx="7" fill="var(--ui-card)" stroke="var(--c-amber)" stroke-opacity="0.55" />
+              <text x="20" y="29" class="s-h" fill="var(--c-amber)">① PPO（全量 4 模型 · Token 级 GAE）</text>
+              <text x="20" y="45" class="s-t">在线采样 + 独立 Critic 估计状态价值 V(s_t)</text>
+
+              <rect x="20" y="56" width="118" height="36" rx="4" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="28" y="72" class="s-m" fill="var(--c-blue)">Actor π_θ (训)</text>
+              <text x="28" y="86" class="s-t">生成轨迹 + 梯度更新</text>
+
+              <rect x="150" y="56" width="118" height="36" rx="4" fill="var(--tint-rose)" stroke="var(--c-rose)" />
+              <text x="158" y="72" class="s-m" fill="var(--c-rose)">Critic V_φ (训)</text>
+              <text x="158" y="86" class="s-t">等参大模型 · 极吃显存</text>
+
+              <rect x="20" y="100" width="118" height="36" rx="4" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="28" y="116" class="s-m">Ref π_ref (冻)</text>
+              <text x="28" y="130" class="s-t">前向算 KL 锚点</text>
+
+              <rect x="150" y="100" width="118" height="36" rx="4" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="158" y="116" class="s-m" fill="var(--c-amber)">Reward RM (冻)</text>
+              <text x="158" y="130" class="s-t">或规则 Verifier</text>
+
+              <path d="M 144 136 L 144 152" stroke="var(--c-amber)" stroke-width="1.6" />
+              <polygon points="140,149 148,149 144,155" fill="var(--c-amber)" />
+
+              <rect x="20" y="156" width="248" height="58" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="30" y="173" class="s-m">优势函数：GAE (λ, γ) 逐步估计</text>
+              <text x="30" y="190" class="s-tag" fill="var(--c-amber)">δ_t = r_t + γ·V(s_{t+1}) − V(s_t)</text>
+              <text x="30" y="205" class="s-t">细粒度信用分配，但 Critic 极难预热调优</text>
+
+              <rect x="20" y="224" width="248" height="72" rx="5" fill="var(--tint-amber)" />
+              <text x="30" y="241" class="s-tag" fill="var(--c-amber)">显存占用：最高（2×完整训练态 + 2×推理态）</text>
+              <text x="30" y="257" class="s-t">• 优势：支持稠密 Token 奖励、方差低</text>
+              <text x="30" y="272" class="s-t">• 痛点：长思维链下 Critic 预测末步奖励不准</text>
+              <text x="30" y="287" class="s-t">• 适用：通用对齐、超多轮环境稠密反馈</text>
+
+              <!-- Column 2: GRPO (Critic-Free Group Sampling) -->
+              <rect x="292" y="8" width="286" height="298" rx="7" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-width="1.6" />
+              <text x="304" y="29" class="s-h" fill="var(--c-blue)">② GRPO（无 Critic · 组内相对优势 · 主流）</text>
+              <text x="304" y="45" class="s-t">单 Prompt 采样 G 条轨迹，用组均值替代 Critic</text>
+
+              <rect x="304" y="56" width="128" height="36" rx="4" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="312" y="72" class="s-m" fill="var(--c-blue)">Actor π_θ (训/推)</text>
+              <text x="312" y="86" class="s-t">并行采样 {o_1 .. o_G}</text>
+
+              <rect x="440" y="56" width="126" height="36" rx="4" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="448" y="72" class="s-m">Ref π_ref (冻/可选)</text>
+              <text x="448" y="86" class="s-t">直接加到 Loss KL 项</text>
+
+              <!-- Group outputs visual -->
+              <rect x="304" y="100" width="262" height="36" rx="4" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="312" y="115" class="s-tag" fill="var(--c-teal)">Verifier 批量判分 → {r_1, r_2, ..., r_G}</text>
+              <text x="312" y="130" class="s-t">例 G=8: [1, 0, 1, 0, 0, 1, 0, 0] → μ=0.375</text>
+
+              <path d="M 435 136 L 435 152" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="431,149 439,149 435,155" fill="var(--c-blue)" />
+
+              <rect x="304" y="156" width="262" height="58" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="314" y="173" class="s-m" fill="var(--c-blue)">组内归一化优势（免去 Critic 模型）：</text>
+              <text x="314" y="191" class="s-tag" fill="var(--ui-card-fg)">A_i = (r_i − mean(r)) / (std(r) + ε)</text>
+              <text x="314" y="206" class="s-t">正优势轨迹强化、负优势轨迹抑制 + Clip 约束</text>
+
+              <rect x="304" y="224" width="262" height="72" rx="5" fill="var(--tint-teal)" />
+              <text x="314" y="241" class="s-tag" fill="var(--c-teal)">显存占用：直降 ~40%（仅 1 个训练态模型）</text>
+              <text x="314" y="257" class="s-t">• 优势：与 RLVR 规则验证绝配，共享 Prefix KV</text>
+              <text x="314" y="272" class="s-t">• 痛点：组内全对或全错时梯度为 0（零优势组）</text>
+              <text x="314" y="287" class="s-t">• 演进：Dr.GRPO / DAPO / RLOO 修正偏置</text>
+
+              <!-- Column 3: DPO (Offline Implicit Reward) -->
+              <rect x="590" y="8" width="262" height="298" rx="7" fill="var(--ui-card)" stroke="var(--c-violet)" stroke-opacity="0.55" />
+              <text x="602" y="29" class="s-h" fill="var(--c-violet)">③ DPO（离线闭式 · 无 Rollout）</text>
+              <text x="602" y="45" class="s-t">静态偏好对直接优化隐式奖励差值</text>
+
+              <rect x="602" y="56" width="238" height="36" rx="4" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="610" y="72" class="s-m" fill="var(--c-violet)">静态偏好数据集 D = {(x, y_w, y_l)}</text>
+              <text x="610" y="86" class="s-t">无需在线生成、无需 RM / 沙箱交互</text>
+
+              <rect x="602" y="100" width="115" height="36" rx="4" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="610" y="116" class="s-m" fill="var(--c-blue)">Policy π_θ (训)</text>
+              <text x="610" y="130" class="s-t">算 log π_θ(y_w, y_l)</text>
+
+              <rect x="725" y="100" width="115" height="36" rx="4" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="733" y="116" class="s-m">Ref π_ref (冻)</text>
+              <text x="733" y="130" class="s-t">可预先离线缓存</text>
+
+              <path d="M 721 136 L 721 152" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="717,149 725,149 721,155" fill="var(--c-violet)" />
+
+              <rect x="602" y="156" width="238" height="58" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="610" y="173" class="s-m">隐式奖励闭式对比损失：</text>
+              <text x="610" y="190" class="s-tag" fill="var(--c-violet)">−log σ(β·r_hat(y_w) − β·r_hat(y_l))</text>
+              <text x="610" y="206" class="s-t">r_hat = log(π_θ/π_ref) · 等效 SFT 流程</text>
+
+              <rect x="602" y="224" width="238" height="72" rx="5" fill="var(--tint-violet)" />
+              <text x="610" y="241" class="s-tag" fill="var(--c-violet)">吞吐最高 · 显存最低（离线可预存 Ref）</text>
+              <text x="610" y="257" class="s-t">• 优势：收敛快、易复现、零推理集群开销</text>
+              <text x="610" y="272" class="s-t">• 痛点：纯 Off-Policy 分布漂移，天花板较低</text>
+              <text x="610" y="287" class="s-t">• 演进：Iterative / Online DPO · SimPO</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">为什么纯离线 DPO 难出强推理模型</div>DPO 仅在静态历史轨迹 <code class="ic">(y_w, y_l)</code> 上拉大似然差，随着 <code class="ic">π_θ</code> 更新会迅速偏离采样分布（Distribution Shift），且极易出现 <strong>chosen 与 rejected 概率同时下降</strong> 的退化现象。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">GRPO 如何在显存与探索间取胜</div>在数学/代码等终局可验证任务中，奖励稀疏地落在最后一个 Token，训练等参数量 Critic 的价值估计噪声极大；GRPO 改用 <strong>同 Prompt 采 G=8~64 路轨迹的蒙特卡洛组均值</strong> 作基线，天然支持 Prefix KV Cache 共享。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">PPO 何时仍然不可替代</div>在多轮 Agent 交互、长对话多步环境反馈等 <strong>每步都有独立稠密奖励</strong> 的场景中，Token/Step 级 Critic 提供的时序差分（TD）方差远低于纯终局组均值，PPO（或结合 Value Pretrain）仍有独特优势。</div>
+          </div>
+        </div>
+
+        <!-- SVG 05 (2B): RLVR Verifiable Reward & High-Concurrency Sandbox Pipeline -->
+        <div class="visual-block" id="v2b">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 05</span>
+              <h3 class="vb-title">RLVR 可验证奖励与高并发沙箱验证流水线</h3>
+            </div>
+            <span class="vb-caption">覆盖数学符号等价求解、代码安全隔离执行池、分层奖励组合与防 Verifier Hacking 护栏</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 306" role="img" aria-label="RLVR 可验证奖励与高并发数学代码沙箱验证流水线图">
+              <!-- Input Rollout Batch -->
+              <rect x="8" y="42" width="128" height="172" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <text x="18" y="64" class="s-h" fill="var(--c-blue)">Rollout 批次</text>
+              <text x="18" y="82" class="s-t">单步产出数千至</text>
+              <text x="18" y="97" class="s-t">数万条轨迹：</text>
+              <rect x="15" y="108" width="114" height="24" rx="3" fill="var(--ui-card)" /><text x="20" y="124" class="s-tag" fill="var(--c-violet)">&lt;think&gt;..&lt;/think&gt;</text>
+              <rect x="15" y="138" width="114" height="24" rx="3" fill="var(--ui-card)" /><text x="20" y="154" class="s-tag" fill="var(--c-teal)">\boxed{a} / Code</text>
+              <text x="18" y="182" class="s-t">异步流式投递</text>
+              <text x="18" y="198" class="s-t">避免集中阻塞</text>
+
+              <!-- Orthogonal fan-out to 3 verifiers -->
+              <path d="M 136 128 L 158 128 M 158 52 L 158 202 M 158 52 L 176 52 M 158 128 L 176 128 M 158 202 L 176 202" stroke="var(--ui-muted-fg)" stroke-width="1.5" fill="none" />
+              <polygon points="173,48 181,52 173,56" fill="var(--c-blue)" />
+              <polygon points="173,124 181,128 173,132" fill="var(--c-teal)" />
+              <polygon points="173,198 181,202 173,206" fill="var(--c-amber)" />
+
+              <!-- Track 1: Math Symbolic Verifier -->
+              <rect x="182" y="12" width="424" height="74" rx="6" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-opacity="0.6" />
+              <text x="192" y="31" class="s-h" fill="var(--c-blue)">① 数学符号等价验证器（Math Verifier · CPU 多进程池）</text>
+              <rect x="192" y="40" width="124" height="36" rx="4" fill="var(--tint-slate)" />
+              <text x="200" y="55" class="s-m">答案抽取与规范化</text>
+              <text x="200" y="69" class="s-t">正则提 \boxed{} 去空</text>
+              <path d="M 316 58 L 330 58" stroke="var(--c-blue)" stroke-width="1.5" /><polygon points="327,55 334,58 327,61" fill="var(--c-blue)" />
+              <rect x="335" y="40" width="128" height="36" rx="4" fill="var(--tint-blue)" />
+              <text x="343" y="55" class="s-m" fill="var(--c-blue)">LaTeX → SymPy 化简</text>
+              <text x="343" y="69" class="s-t">simplify(a − b) == 0</text>
+              <path d="M 463 58 L 477 58" stroke="var(--c-blue)" stroke-width="1.5" /><polygon points="474,55 481,58 474,61" fill="var(--c-blue)" />
+              <rect x="482" y="40" width="114" height="36" rx="4" fill="var(--tint-rose)" />
+              <text x="490" y="55" class="s-m" fill="var(--c-rose)">超时熔断保护</text>
+              <text x="490" y="69" class="s-t">限时 ≤200ms 熔断</text>
+
+              <!-- Track 2: Code Sandbox Pool -->
+              <rect x="182" y="94" width="424" height="74" rx="6" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-opacity="0.6" />
+              <text x="192" y="113" class="s-h" fill="var(--c-teal)">② 高并发代码沙箱执行池（gVisor / Firecracker 微虚机）</text>
+              <rect x="192" y="122" width="124" height="36" rx="4" fill="var(--tint-teal)" />
+              <text x="200" y="137" class="s-m" fill="var(--c-teal)">安全隔离微沙箱</text>
+              <text x="200" y="151" class="s-t">禁网·只读·seccomp</text>
+              <path d="M 316 140 L 330 140" stroke="var(--c-teal)" stroke-width="1.5" /><polygon points="327,137 334,140 327,143" fill="var(--c-teal)" />
+              <rect x="335" y="122" width="128" height="36" rx="4" fill="var(--tint-slate)" />
+              <text x="343" y="137" class="s-m">资源配额硬隔离</text>
+              <text x="343" y="151" class="s-t">cgroups CPU/RAM</text>
+              <path d="M 463 140 L 477 140" stroke="var(--c-teal)" stroke-width="1.5" /><polygon points="474,137 481,140 474,143" fill="var(--c-teal)" />
+              <rect x="482" y="122" width="114" height="36" rx="4" fill="var(--tint-teal)" />
+              <text x="490" y="137" class="s-m" fill="var(--c-teal)">隐藏单测并行跑</text>
+              <text x="490" y="151" class="s-t">按通过率/全过计分</text>
+
+              <!-- Track 3: Format & Rule Checker -->
+              <rect x="182" y="176" width="424" height="54" rx="6" fill="var(--ui-card)" stroke="var(--c-amber)" stroke-opacity="0.6" />
+              <text x="192" y="195" class="s-h" fill="var(--c-amber)">③ 格式、语言一致性与逻辑约束校验（Format &amp; Rule Verifier）</text>
+              <text x="192" y="216" class="s-t">• &lt;think&gt; 闭合标签校验 ｜ • 中英混杂惩罚 ｜ • JSON Schema 语法检查</text>
+
+              <!-- Converge to Reward Composer -->
+              <path d="M 606 52 L 628 52 L 628 202 L 606 202 M 606 128 L 646 128" stroke="var(--ui-muted-fg)" stroke-width="1.5" fill="none" />
+              <polygon points="643,124 651,128 643,132" fill="var(--c-violet)" />
+
+              <!-- Right Box: Layered Reward Composer -->
+              <rect x="652" y="12" width="200" height="218" rx="7" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-width="1.5" />
+              <text x="664" y="33" class="s-h" fill="var(--c-violet)">分层奖励聚合器</text>
+              <line x1="664" y1="43" x2="840" y2="43" stroke="var(--c-violet)" stroke-opacity="0.3" />
+
+              <rect x="664" y="54" width="176" height="44" rx="4" fill="var(--ui-card)" />
+              <text x="672" y="70" class="s-m" fill="var(--c-teal)">结果正确性 r_acc (主)</text>
+              <text x="672" y="86" class="s-tag" fill="var(--ui-card-fg)">权重 0.9~1.0（0 或 1）</text>
+
+              <rect x="664" y="106" width="176" height="44" rx="4" fill="var(--ui-card)" />
+              <text x="672" y="122" class="s-m" fill="var(--c-amber)">格式与规范 r_fmt (辅)</text>
+              <text x="672" y="138" class="s-tag" fill="var(--ui-card-fg)">权重 0.05~0.1（防偏题）</text>
+
+              <rect x="664" y="158" width="176" height="58" rx="4" fill="var(--ui-card)" stroke="var(--c-rose)" />
+              <text x="672" y="174" class="s-m" fill="var(--c-rose)">长度过长/复读软惩罚</text>
+              <text x="672" y="190" class="s-t">超阈值线性扣分，防截断</text>
+              <text x="672" y="205" class="s-t">输出送入 GRPO 组归一化</text>
+
+              <!-- Bottom Anti-Verifier Hacking Bar -->
+              <rect x="8" y="242" width="844" height="54" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.5" />
+              <text x="20" y="261" class="s-m" fill="var(--c-rose)">防 Verifier Hacking 生产安全护栏（杜绝模型利用评测漏洞“作弊拿满分”）：</text>
+              <text x="20" y="279" class="s-t">① 禁测试集入 Prompt 防查表 ｜ ② 沙箱禁篡改 sys.exit/断言与读宿主 ｜ ③ 数学防多填 \boxed{} 与 SymPy DoS 表达式</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">SymPy 表达式死锁与假阴性</div>RL 模型常输出极端复杂的高次幂或嵌套根式，直接调用 <code class="ic">sympy.simplify()</code> 会把 CPU 进程卡死数分钟；生产验证器必须按 <strong>字符串快判 → 数值采样初筛 → 子进程硬超时 SymPy</strong> 三级漏斗过滤。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">高并发沙箱的异步流式解耦</div>一次 Rollout 可吐出 16,384 条代码轨迹，每条需跑 20~50 个隐藏单测；必须把沙箱池部署在独立 CPU 集群上，<strong>Rollout 每生成完一条立刻推送验证</strong>，将 Verify 延迟彻底隐藏在采样长尾里。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">格式奖励权重的防篡改原则</div>格式奖励 <code class="ic">r_fmt</code> 仅用于冷启动初期引导标签闭合，权重应严格远小于正确性奖励（如 ≤ 0.1）或采用<strong>条件门槛（答错则总分为 0）</strong>，避免模型只顾输出工整空话骗分。</div>
+          </div>
+        </div>
+
+        <!-- Algorithm Comparison Matrix Table -->
+        <div class="table-wrap">
+          <table class="matrix">
+            <thead>
+              <tr>
+                <th style="width:128px;">对齐算法</th>
+                <th>在线采样</th>
+                <th>常驻模型数量</th>
+                <th>核心优势估计 / 损失机制</th>
+                <th>典型适用场景与瓶颈</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pill p-violet">DPO / SimPO</span></td>
+                <td data-label="在线采样">否（离线静态对）</td>
+                <td data-label="常驻模型数量">Policy + Ref（Ref 可预缓存）</td>
+                <td data-label="核心优势估计 / 损失机制">隐式奖励闭式对比损失，等效监督微调</td>
+                <td data-label="典型适用场景与瓶颈">风格/安全快速对齐；受限于静态数据分布漂移，推理上限偏低</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-amber">PPO</span></td>
+                <td data-label="在线采样">是（On-Policy）</td>
+                <td data-label="常驻模型数量">4 模型（Actor / Critic / Ref / RM）</td>
+                <td data-label="核心优势估计 / 损失机制">Critic 估计 Token 级价值 + GAE 方差缩减</td>
+                <td data-label="典型适用场景与瓶颈">稠密步骤奖励与多轮环境；显存与 Critic 调优成本极高</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-blue">GRPO / RLOO</span></td>
+                <td data-label="在线采样">是（组采样 G 条）</td>
+                <td data-label="常驻模型数量">Actor + Ref（可无 RM）</td>
+                <td data-label="核心优势估计 / 损失机制">同 Prompt 组内奖励均值/标准差归一化</td>
+                <td data-label="典型适用场景与瓶颈">数学/代码 RLVR 绝对主力；需防全 0/全 1 废组与长度偏置</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-teal">Dr.GRPO / DAPO</span></td>
+                <td data-label="在线采样">是（动态过滤组）</td>
+                <td data-label="常驻模型数量">Actor（常去 Ref KL 或极小 KL）</td>
+                <td data-label="核心优势估计 / 损失机制">去偏归一化 + Clip-Higher + Token-Level Loss + 动态采样</td>
+                <td data-label="典型适用场景与瓶颈">万步级大规模 Long-CoT 推理模型研发，有效抑制熵坍缩</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- CHAPTER 3: HYBRID RL ENGINE & ROLLOUT ACCELERATION (4 BESPOKE DIAGRAMS) -->
+      <section class="chapter" id="ch3">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-amber">03</span>
+            <div>
+              <h2 class="ch-title">训推一体分布式引擎与大规模 RL 加速体系（4 大原理图解）</h2>
+              <div class="ch-sub">拆解分离式与共置 HybridEngine 拓扑、Rollout 长尾 Straggler 治理、秒级权重热同步与有界陈旧度异步 RL</div>
+            </div>
+          </div>
+          <span class="pill p-amber">图 06 ~ 图 09 · 训推引擎</span>
+        </div>
+
+        <!-- SVG 06 (3A): Disaggregated vs Colocated / HybridEngine -->
+        <div class="visual-block" id="v3a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 06</span>
+              <h3 class="vb-title">训推一体集群拓扑：分离式（Disaggregated）vs 共置混布（Colocated / HybridEngine）</h3>
+            </div>
+            <span class="vb-caption">对比独立 Rollout/Training 节点池与同集群 Sleep/Offload 显存复用及 3D Parallel ↔ Inference TP 权重重排</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 306" role="img" aria-label="训推一体集群分离式与共置 HybridEngine 架构对比图">
+              <!-- Left Panel: Disaggregated -->
+              <rect x="8" y="8" width="414" height="290" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="29" class="s-h" fill="var(--c-amber)">① 分离式架构（Disaggregated · 独立节点池）</text>
+              <text x="20" y="45" class="s-t">推理节点与训练节点物理隔离，典型代表：OpenRLHF 异步/分离模式</text>
+
+              <!-- Rollout Pool -->
+              <rect x="20" y="58" width="174" height="96" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="30" y="76" class="s-m" fill="var(--c-blue)">Rollout 推理池（如 60% 卡）</text>
+              <text x="30" y="93" class="s-t">引擎：vLLM / SGLang</text>
+              <text x="30" y="109" class="s-t">切分：TP=2/4 · 无优化器</text>
+              <text x="30" y="125" class="s-t">大 KV Cache 池常驻 HBM</text>
+              <text x="30" y="142" class="s-tag" fill="var(--c-blue)">持续吐出轨迹 (Stream)</text>
+
+              <!-- Training Pool -->
+              <rect x="234" y="58" width="176" height="96" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="244" y="76" class="s-m" fill="var(--c-teal)">Training 训练池（如 40% 卡）</text>
+              <text x="244" y="93" class="s-t">引擎：Megatron / FSDP</text>
+              <text x="244" y="109" class="s-t">切分：TP + PP + ZeRO-3</text>
+              <text x="244" y="125" class="s-t">常驻 16Ψ 参数/优化器</text>
+              <text x="244" y="142" class="s-tag" fill="var(--c-teal)">消费轨迹算梯度更新</text>
+
+              <!-- Bidirectional arrows between pools -->
+              <path d="M 194 90 L 228 90" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="225,86 233,90 225,94" fill="var(--c-blue)" />
+              <text x="196" y="83" class="s-t" fill="var(--c-blue)">轨迹</text>
+
+              <path d="M 234 126 L 200 126" stroke="var(--c-amber)" stroke-width="1.6" />
+              <polygon points="203,122 195,126 203,130" fill="var(--c-amber)" />
+              <text x="196" y="142" class="s-t" fill="var(--c-amber)">权重</text>
+
+              <!-- Timeline comparison inside Disaggregated -->
+              <rect x="20" y="166" width="390" height="58" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="30" y="183" class="s-m">同步分离易空转，需配合异步流水打满两池：</text>
+              <rect x="30" y="191" width="130" height="12" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="58" y="201" class="s-t">Rollout 忙</text>
+              <rect x="164" y="191" width="104" height="12" rx="2" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="2 2" /><text x="180" y="201" class="s-t" fill="var(--c-rose)">同步模式下空等</text>
+              <rect x="272" y="191" width="128" height="12" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="300" y="201" class="s-t">Rollout 忙</text>
+              <text x="30" y="218" class="s-t">配比痛点：序列变长后 6:4 卡比失衡，一池过载另一池闲置</text>
+
+              <rect x="20" y="232" width="390" height="56" rx="5" fill="var(--tint-amber)" />
+              <text x="30" y="249" class="s-tag" fill="var(--c-amber)">核心特征：显存零争抢 · 强适配异步 Off-Policy RL</text>
+              <text x="30" y="266" class="s-t">• 优势：无显存 Sleep/Wake 切换损耗，支持异构卡混用（如推用低成本卡）</text>
+              <text x="30" y="280" class="s-t">• 劣势：需跨节点 RDMA 推送权重，且同步 RL 下双池互等浪费算力</text>
+
+              <!-- Right Panel: Colocated / HybridEngine -->
+              <rect x="438" y="8" width="414" height="290" rx="7" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-width="1.5" />
+              <text x="450" y="29" class="s-h" fill="var(--c-teal)">② 共置混布架构（Colocated / HybridEngine · 如 verl）</text>
+              <text x="450" y="45" class="s-t">全体 GPU 节点分时复用，100% 算力投入当前阶段，消除配比失衡</text>
+
+              <!-- Phase 1: Rollout State -->
+              <rect x="450" y="58" width="184" height="96" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="460" y="75" class="s-tag" fill="var(--c-blue)">PHASE 1 · 全集群推理态</text>
+              <text x="460" y="92" class="s-m">vLLM / SGLang 唤醒 (Wake)</text>
+              <text x="460" y="109" class="s-t">• 训练优化器/梯度 Offload CPU</text>
+              <text x="460" y="125" class="s-t">• HBM 释放给大 KV Cache 池</text>
+              <text x="460" y="142" class="s-t">• 权重重排为推理 TP/EP 布局</text>
+
+              <!-- Switch arrow -->
+              <path d="M 634 92 L 656 92" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="653,88 661,92 653,96" fill="var(--c-violet)" />
+              <path d="M 662 124 L 640 124" stroke="var(--c-teal)" stroke-width="1.6" />
+              <polygon points="643,120 635,124 643,128" fill="var(--c-teal)" />
+
+              <!-- Phase 2: Training State -->
+              <rect x="662" y="58" width="178" height="96" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="672" y="75" class="s-tag" fill="var(--c-teal)">PHASE 2 · 全集群训练态</text>
+              <text x="672" y="92" class="s-m">Megatron / FSDP 接管</text>
+              <text x="672" y="109" class="s-t">• 推理 KV 释放 (Sleep L1/L2)</text>
+              <text x="672" y="125" class="s-t">• 优化器 Reload 回 GPU HBM</text>
+              <text x="672" y="142" class="s-t">• 3D Parallel 算前反向更新</text>
+
+              <!-- 3D Parallel <-> Inference TP Resharding Bar -->
+              <rect x="450" y="166" width="390" height="58" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-opacity="0.5" />
+              <text x="460" y="183" class="s-m" fill="var(--c-violet)">核心引擎机制：Zero-Redundancy Weight Resharding + Sleep Mode</text>
+              <text x="460" y="200" class="s-t">• 训练态 [TP4 × PP2 × FSDP] ↔ 推理态 [TP2 × DP4] 同机原位重排</text>
+              <text x="460" y="216" class="s-tag" fill="var(--c-blue)">• 物理内存级 Sleep (VMM)：秒级释放 KV 且免重建 CUDA Graph</text>
+
+              <rect x="450" y="232" width="390" height="56" rx="5" fill="var(--tint-teal)" />
+              <text x="460" y="249" class="s-tag" fill="var(--c-teal)">核心特征：集群卡利用率最高 · 同步 On-Policy RL 首选</text>
+              <text x="460" y="266" class="s-t">• 优势：100% GPU 全投入 Rollout 与 Train，无跨池配比调优与跨机全量拷贝</text>
+              <text x="460" y="280" class="s-t">• 挑战：需精细管理 GPU 虚拟内存碎片与 CPU Host DRAM Offload 带宽</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">为什么不能让训推引擎同时常驻 HBM</div>70B 模型完整训练态（含优化器/梯度/激活）已占满 85% 显存，根本挤不出空间给推理引擎的 <strong>PagedAttention KV Cache 池</strong>；若强行压缩 KV 池，Rollout 并发批大小骤降，吞吐腰斩。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">CUDA Virtual Memory (Sleep Mode) 的威力</div>现代 vLLM / SGLang 提供 <strong>Level-1 / Level-2 Sleep</strong>：借助 CUDA 底层 <code class="ic">cuMemUnmap</code> 释放物理显存页但保留虚拟地址映射与 CUDA Graph，唤醒时毫秒级重挂权重，无需冷重启进程。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">共置与分离的规模临界点</div>在 <strong>千卡以内同步 GRPO</strong> 下，Colocated HybridEngine 算力利用率明显占优；当扩展至 <strong>数千卡以上且引入多轮长尾沙箱/Agent 环境</strong> 时，分离式 + 异步流式消费更能吸收极长尾波动。</div>
+          </div>
+        </div>
+
+        <!-- SVG 07 (3B): Rollout Long-Tail Straggler Bottleneck & Acceleration -->
+        <div class="visual-block" id="v3b">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 07</span>
+              <h3 class="vb-title">大规模 RL Rollout 长尾 Straggler 瓶颈与加速体系</h3>
+            </div>
+            <span class="vb-caption">剖析组采样回复长度长尾导致的 GPU 同步空转（木桶效应），拆解四大核心加速杠杆</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 300" role="img" aria-label="大规模 RL Rollout 长尾 Straggler 瓶颈与 Continuous Batching Partial Rollout 加速体系图">
+              <!-- Top Panel: Straggler Bubble Visualization -->
+              <rect x="8" y="8" width="844" height="122" rx="7" fill="var(--ui-card)" stroke="var(--c-rose)" stroke-opacity="0.5" />
+              <text x="20" y="28" class="s-h" fill="var(--c-rose)">① 同步组采样（G=8~64）下的长尾 Straggler 木桶效应：最后 5% 超长轨迹拖垮 95% GPU 算力</text>
+
+              <!-- 4 GPU Lanes -->
+              <text x="20" y="53" class="s-t">GPU 0 (组 A)</text>
+              <rect x="104" y="40" width="166" height="16" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="148" y="52" class="s-t" fill="var(--c-blue)">平均 2.8K tokens</text>
+              <rect x="274" y="40" width="356" height="16" rx="2" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="3 2" /><text x="386" y="52" class="s-tag" fill="var(--c-rose)">空闲等待 Barrier（气泡浪费 68%）</text>
+
+              <text x="20" y="75" class="s-t">GPU 1 (组 B)</text>
+              <rect x="104" y="62" width="236" height="16" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="180" y="74" class="s-t" fill="var(--c-blue)">中长 4.2K tokens</text>
+              <rect x="344" y="62" width="286" height="16" rx="2" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="3 2" /><text x="434" y="74" class="s-t" fill="var(--c-rose)">等待全批结束</text>
+
+              <text x="20" y="97" class="s-t">GPU 2 (组 C)</text>
+              <rect x="104" y="84" width="128" height="16" rx="2" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="132" y="96" class="s-t" fill="var(--c-blue)">短回复 1.9K</text>
+              <rect x="236" y="84" width="394" height="16" rx="2" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-dasharray="3 2" /><text x="384" y="96" class="s-t" fill="var(--c-rose)">严重空转气泡</text>
+
+              <text x="20" y="119" class="s-m" fill="var(--c-amber)">GPU 3 (长尾)</text>
+              <rect x="104" y="106" width="526" height="16" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-width="1.5" /><text x="256" y="118" class="s-tag" fill="var(--c-amber)">Straggler 轨迹：反复回溯推演，直抵 32K 上限！</text>
+
+              <!-- Barrier vertical line -->
+              <line x1="632" y1="36" x2="632" y2="126" stroke="var(--c-rose)" stroke-width="2" stroke-dasharray="4 2" />
+              <rect x="644" y="42" width="196" height="78" rx="5" fill="var(--tint-slate)" />
+              <text x="654" y="60" class="s-m" fill="var(--c-rose)">核心瓶颈量化：</text>
+              <text x="654" y="77" class="s-t">• 尾端仅剩 1~2 条序列在跑，</text>
+              <text x="654" y="92" class="s-t">  Decode 批次退化为 B=1</text>
+              <text x="654" y="108" class="s-tag" fill="var(--c-blue)">• 有效算力掉至峰值 &lt; 10%</text>
+
+              <!-- Bottom Panel: 4 Acceleration Pillars -->
+              <rect x="8" y="140" width="844" height="152" rx="7" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-opacity="0.55" />
+              <text x="20" y="160" class="s-h" fill="var(--c-teal)">② 四大工程加速体系：把长尾气泡碾平、把单卡 Decode 吞吐推至极限</text>
+
+              <!-- Pillar 1: Continuous Batching & Prefix Cache -->
+              <rect x="20" y="172" width="196" height="108" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="30" y="190" class="s-m" fill="var(--c-blue)">1. Continuous Batching</text>
+              <text x="30" y="206" class="s-tag" fill="var(--ui-card-fg)">+ 组内 Prefix KV 共享</text>
+              <text x="30" y="224" class="s-t">• 序列一结束立刻插新题，</text>
+              <text x="30" y="239" class="s-t">  严禁批级同步空等</text>
+              <text x="30" y="255" class="s-t">• 同组 G 条共享 Prompt KV</text>
+              <text x="30" y="270" class="s-t">  省 90%+ Prefill 重复计算</text>
+
+              <!-- Pillar 2: Partial Rollout -->
+              <rect x="228" y="172" width="196" height="108" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="238" y="190" class="s-m" fill="var(--c-teal)">2. Partial Rollout 续采</text>
+              <text x="238" y="206" class="s-tag" fill="var(--ui-card-fg)">（Kimi k1.5 / 截断接力）</text>
+              <text x="238" y="224" class="s-t">• 超单轮时间/长度预算的</text>
+              <text x="238" y="239" class="s-t">  超长轨迹暂停保存前缀</text>
+              <text x="238" y="255" class="s-t">• 下轮新权重接力续写，</text>
+              <text x="238" y="270" class="s-t">  彻底砍断尾端木桶空转</text>
+
+              <!-- Pillar 3: Async Streaming & Load Rebalance -->
+              <rect x="436" y="172" width="196" height="108" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="446" y="190" class="s-m" fill="var(--c-violet)">3. 异步流式 &amp; 长度路由</text>
+              <text x="446" y="206" class="s-tag" fill="var(--ui-card-fg)">（Dynamic Prompt Pool）</text>
+              <text x="446" y="224" class="s-t">• 过采样（如投 1.3× 题），</text>
+              <text x="446" y="239" class="s-t">  攒满定额完整组即开训</text>
+              <text x="446" y="255" class="s-t">• 预测长难题目均匀打散，</text>
+              <text x="446" y="270" class="s-t">  防单实例被长序列塞爆</text>
+
+              <!-- Pillar 4: FP8 Rollout & Speculative Decoding -->
+              <rect x="644" y="172" width="196" height="108" rx="5" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="654" y="190" class="s-m" fill="var(--c-amber)">4. 低精度 &amp; 投机解码</text>
+              <text x="654" y="206" class="s-tag" fill="var(--ui-card-fg)">（FP8 / MTP 无损加速）</text>
+              <text x="654" y="224" class="s-t">• FP8 Rollout 减半 HBM 读</text>
+              <text x="654" y="239" class="s-t">  宽并翻倍 KV 并发容量</text>
+              <text x="654" y="255" class="s-t">• 复用 MTP 预测头做投机</text>
+              <text x="654" y="270" class="s-t">  解码，尾端小批提速 1.8×</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">过采样切尾的隐性分布偏置</div>若简单丢弃超过截止时间未完成的超长轨迹（Naive Abort），会导致训练样本系统性偏向“短回答”，反而抑制长思维链涌现；<strong>Partial Rollout（保存前缀、下步续采）</strong>或异步回填才能既提速又不伤长度扩展。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">FP8 推理 vs BF16 训练的精度错位风险</div>当 Rollout 用 FP8 采样而 Actor 用 BF16 重算 <code class="ic">log π_old</code> 时，微小数值误差会在长序列上放大重要性采样比率 <code class="ic">r_t</code> 抖动；需采用 <strong>统一细粒度 FP8 量化</strong> 或引入 <strong>Truncated Importance Sampling (TIS)</strong> 校正。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">MTP（Multi-Token Prediction）在 RL 中的二次红利</div>预训练阶段附带的 MTP 预测头可直接作为免费 Draft Model 接入 Rollout 投机解码；尤其在尾端低并发长尾段，投机解码可把 HBM 访存带宽利用率拉回高位，单步提速 30%~60%。</div>
+          </div>
+        </div>
+
+        <!-- SVG 08 (3C): Fast Parameter Resharding & Weight Broadcast -->
+        <div class="visual-block" id="v3c">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 08</span>
+              <h3 class="vb-title">Actor 权重高速热同步（Parameter Resharding &amp; Weight Broadcast）</h3>
+            </div>
+            <span class="vb-caption">单步梯度更新后将 FSDP / Megatron 参数实时重排为推理 TP/EP 布局，经机内 CUDA IPC + 机间 NCCL 秒级同步</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 288" role="img" aria-label="Actor 权重从训练并行布局重排并通过 CUDA IPC 和 NCCL Broadcast 热同步至 Rollout 引擎架构图">
+              <!-- Step 1: Training Actor State -->
+              <rect x="8" y="16" width="184" height="178" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.5" />
+              <text x="18" y="36" class="s-h" fill="var(--c-teal)">1. 训练态分片权重</text>
+              <text x="18" y="53" class="s-t">AdamW Step 刚完成更新</text>
+
+              <rect x="18" y="64" width="164" height="36" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="26" y="79" class="s-m">Megatron 3D / FSDP</text>
+              <text x="26" y="94" class="s-t">TP4 × PP4 × ZeRO-3 碎片</text>
+
+              <rect x="18" y="108" width="164" height="34" rx="4" fill="var(--ui-card)" />
+              <text x="26" y="123" class="s-t">格式：FP32 Master Weight</text>
+              <text x="26" y="137" class="s-t">在线 Cast → BF16 / FP8</text>
+
+              <text x="18" y="164" class="s-tag" fill="var(--c-rose)">严禁落盘 Shared FS！</text>
+              <text x="18" y="180" class="s-t">写盘 70B 权重耗 40~90s</text>
+
+              <!-- Arrow 1->2 -->
+              <path d="M 192 105 L 218 105" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="215,101 223,105 215,109" fill="var(--c-blue)" />
+
+              <!-- Step 2: Bucketed All-Gather & Layout Resharding -->
+              <rect x="224" y="16" width="212" height="178" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <text x="234" y="36" class="s-h" fill="var(--c-blue)">2. 分桶重排（Resharding）</text>
+              <text x="234" y="53" class="s-t">按层/按 Bucket (512MB) 流水</text>
+
+              <rect x="234" y="64" width="192" height="38" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="242" y="80" class="s-m" fill="var(--c-blue)">ZeRO-3 / FSDP All-Gather</text>
+              <text x="242" y="95" class="s-t">逐桶聚合参数，防瞬时 OOM</text>
+
+              <rect x="234" y="110" width="192" height="38" rx="4" fill="var(--ui-card)" stroke="var(--c-violet)" />
+              <text x="242" y="126" class="s-m" fill="var(--c-violet)">张量拓扑映射与算子融合</text>
+              <text x="242" y="141" class="s-t">QKV/GateUp 合并 + TP/EP 重切</text>
+
+              <text x="234" y="168" class="s-tag" fill="var(--c-blue)">边聚合边发，显存峰值仅 +1 桶</text>
+              <text x="234" y="183" class="s-t">自动对齐 vLLM/SGLang 权重名</text>
+
+              <!-- Fork arrows to 2 transport paths -->
+              <path d="M 436 105 L 456 105 M 456 62 L 456 148 M 456 62 L 474 62 M 456 148 L 474 148" stroke="var(--c-amber)" stroke-width="1.8" fill="none" />
+              <polygon points="471,58 479,62 471,66" fill="var(--c-teal)" />
+              <polygon points="471,144 479,148 471,152" fill="var(--c-amber)" />
+
+              <!-- Step 3A: Colocated CUDA IPC -->
+              <rect x="480" y="16" width="184" height="84" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="490" y="35" class="s-m" fill="var(--c-teal)">路径 A：机内 CUDA IPC</text>
+              <text x="490" y="52" class="s-tag" fill="var(--ui-card-fg)">Colocated 零拷贝传输</text>
+              <text x="490" y="69" class="s-t">共享同卡 GPU 指针句柄，</text>
+              <text x="490" y="85" class="s-t">走 HBM/NVLink（&lt; 1 秒）</text>
+
+              <!-- Step 3B: Disaggregated NCCL Broadcast -->
+              <rect x="480" y="110" width="184" height="84" rx="6" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="490" y="129" class="s-m" fill="var(--c-amber)">路径 B：跨机 NCCL / RDMA</text>
+              <text x="490" y="146" class="s-tag" fill="var(--ui-card-fg)">Disaggregated Tree 广播</text>
+              <text x="490" y="163" class="s-t">Actor 0 经 IB Broadcast</text>
+              <text x="490" y="179" class="s-t">推送至全体 Rollout 实例</text>
+
+              <!-- Converge arrows to Step 4 -->
+              <path d="M 664 62 L 684 62 L 684 148 L 664 148 M 684 105 L 700 105" stroke="var(--c-violet)" stroke-width="1.8" fill="none" />
+              <polygon points="697,101 705,105 697,109" fill="var(--c-violet)" />
+
+              <!-- Step 4: Rollout Hot Load -->
+              <rect x="706" y="16" width="146" height="178" rx="6" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-width="1.5" />
+              <text x="716" y="36" class="s-h" fill="var(--c-violet)">4. 推理原位热更新</text>
+              <text x="716" y="54" class="s-t">vLLM / SGLang</text>
+              <rect x="716" y="66" width="126" height="40" rx="4" fill="var(--ui-card)" />
+              <text x="724" y="82" class="s-m">In-Place Copy</text>
+              <text x="724" y="97" class="s-t">原地覆写权重 Tensor</text>
+              <rect x="716" y="114" width="126" height="40" rx="4" fill="var(--ui-card)" />
+              <text x="724" y="130" class="s-m">清空旧 KV Prefix</text>
+              <text x="724" y="145" class="s-t">保留 CUDA Graph</text>
+              <text x="716" y="176" class="s-tag" fill="var(--c-violet)">立启新版本采样！</text>
+
+              <!-- Bottom Quantitative Latency Bar -->
+              <rect x="8" y="208" width="844" height="70" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="20" y="227" class="s-m">70B 模型单步权重热同步耗时实测拆解（BF16 ≈ 140GB · FP8 ≈ 70GB）：</text>
+              <rect x="20" y="236" width="230" height="28" rx="4" fill="var(--tint-rose)" stroke="var(--c-rose)" />
+              <text x="30" y="254" class="s-tag" fill="var(--c-rose)">传统写盘 Checkpoint：45~90 秒</text>
+              <rect x="264" y="236" width="268" height="28" rx="4" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="274" y="254" class="s-tag" fill="var(--c-amber)">跨机 400G IB NCCL Broadcast：2.5~4 秒</text>
+              <rect x="546" y="236" width="294" height="28" rx="4" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.4" />
+              <text x="556" y="254" class="s-tag" fill="var(--c-teal)">机内 Colocated IPC + 分桶重排：0.8~1.8 秒</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">为什么必须原位覆写（In-Place Update）</div>推理引擎为追求极致 Decode 延迟预先录制了大量 <strong>CUDA Graph</strong>（绑定了固定显存指针）；若释放旧张量再重新分配新地址，将迫使整套 CUDA Graph 重录（耗时 15~30 秒），必须采用原位指针覆写。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">Prefix Cache 必须随权重版本精准失效</div>权重更新后，历史版本缓存的 Prompt KV Tensor 在数学上已失效；引擎必须在热更新完成的原子屏障点 <strong>Flush Radix/Prefix KV 缓存</strong>，否则新策略将基于旧 KV 采样，引发隐蔽的策略偏移。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">跨机点对多点广播的组网陷阱</div>在分离式架构下，若所有训练卡直接向推理池乱序发包极易触发 IB 拥塞；最佳实践是构建 <strong>独立权重同步通信组（Weight Sync Group）</strong>，由训练侧每份完整权重副本并行树状广播给对应推理副本群。</div>
+          </div>
+        </div>
+
+        <!-- SVG 09 (3D): Off-Policy Async RL & Bounded Staleness -->
+        <div class="visual-block" id="v3d">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 09</span>
+              <h3 class="vb-title">Off-Policy 异步强化学习与陈旧策略（Staleness）控制</h3>
+            </div>
+            <span class="vb-caption">用 k-Step 有界异步生产-消费缓冲池消除同步气泡，结合重要性采样双裁剪与过期丢弃保障收敛</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 302" role="img" aria-label="同步 On-Policy 气泡与 k-Step 有界陈旧度异步 Off-Policy RL 流水线对比图">
+              <!-- Top: Sync On-Policy vs Async Bounded-Staleness Timeline -->
+              <rect x="8" y="8" width="844" height="126" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="28" class="s-h">① 同步 On-Policy（气泡严重）vs 异步 k-Step Bounded Staleness（训推完全并行重叠）</text>
+
+              <!-- Sync Row -->
+              <text x="20" y="54" class="s-m" fill="var(--c-rose)">同步模式</text>
+              <rect x="92" y="40" width="170" height="20" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="126" y="54" class="s-tag" fill="var(--c-blue)">Rollout (π_t)</text>
+              <rect x="266" y="40" width="54" height="20" rx="3" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="274" y="54" class="s-t">Verify</text>
+              <rect x="324" y="40" width="86" height="20" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="336" y="54" class="s-tag" fill="var(--c-teal)">Train→t+1</text>
+              <rect x="414" y="40" width="170" height="20" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="444" y="54" class="s-tag" fill="var(--c-blue)">Rollout (π_{t+1})</text>
+              <rect x="588" y="40" width="54" height="20" rx="3" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="596" y="54" class="s-t">Verify</text>
+              <rect x="646" y="40" width="86" height="20" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="658" y="54" class="s-tag" fill="var(--c-teal)">Train→t+2</text>
+              <text x="742" y="54" class="s-t" fill="var(--c-rose)">强串行等待</text>
+
+              <!-- Async Rows -->
+              <text x="20" y="88" class="s-m" fill="var(--c-blue)">异步推理池</text>
+              <rect x="92" y="74" width="160" height="20" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="118" y="88" class="s-tag" fill="var(--c-blue)">Rollout (v0)</text>
+              <rect x="256" y="74" width="160" height="20" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="282" y="88" class="s-tag" fill="var(--c-blue)">Rollout (v1)</text>
+              <rect x="420" y="74" width="160" height="20" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="446" y="88" class="s-tag" fill="var(--c-blue)">Rollout (v2)</text>
+              <rect x="584" y="74" width="160" height="20" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="610" y="88" class="s-tag" fill="var(--c-blue)">Rollout (v3)</text>
+              <text x="752" y="88" class="s-tag" fill="var(--c-teal)">100% 满载</text>
+
+              <text x="20" y="114" class="s-m" fill="var(--c-teal)">异步训练池</text>
+              <rect x="92" y="100" width="90" height="20" rx="3" fill="var(--tint-slate)" stroke="var(--ui-border)" stroke-dasharray="2 2" /><text x="108" y="114" class="s-t">冷启动预热</text>
+              <rect x="186" y="100" width="134" height="20" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="200" y="114" class="s-tag" fill="var(--c-teal)">Train(v0)→v1</text>
+              <rect x="324" y="100" width="134" height="20" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="338" y="114" class="s-tag" fill="var(--c-teal)">Train(v1)→v2</text>
+              <rect x="462" y="100" width="134" height="20" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="476" y="114" class="s-tag" fill="var(--c-teal)">Train(v2)→v3</text>
+              <rect x="600" y="100" width="144" height="20" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="616" y="114" class="s-tag" fill="var(--c-teal)">Train(v3)→v4</text>
+              <text x="752" y="114" class="s-tag" fill="var(--c-teal)">吞吐 +1.6×~2×</text>
+
+              <!-- Bottom: Producer-Consumer Replay Buffer + Staleness Guardrails -->
+              <rect x="8" y="144" width="844" height="150" rx="7" fill="var(--ui-card)" stroke="var(--c-violet)" stroke-opacity="0.5" />
+              <text x="20" y="164" class="s-h" fill="var(--c-violet)">② 异步生产-消费缓冲池与陈旧度（Staleness）数学与工程治理闭环</text>
+
+              <!-- Producer -->
+              <rect x="20" y="178" width="152" height="102" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="30" y="196" class="s-m" fill="var(--c-blue)">Rollout + Verifier</text>
+              <text x="30" y="213" class="s-t">每条轨迹打上行为</text>
+              <text x="30" y="228" class="s-t">策略版本号 tag:</text>
+              <text x="30" y="246" class="s-tag" fill="var(--c-blue)">(x, y, r, log π_v, v)</text>
+              <text x="30" y="266" class="s-t">非阻塞写入队列</text>
+
+              <path d="M 172 229 L 196 229" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="193,225 201,229 193,233" fill="var(--c-blue)" />
+
+              <!-- Staleness Gate & Replay Buffer -->
+              <rect x="202" y="178" width="244" height="102" rx="5" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-width="1.4" />
+              <text x="212" y="196" class="s-m" fill="var(--c-amber)">有界陈旧度缓冲池（Staleness Gate）</text>
+              <text x="212" y="214" class="s-tag" fill="var(--ui-card-fg)">陈旧度 Δ = v_train − v_rollout ≤ k</text>
+              <rect x="212" y="223" width="106" height="22" rx="3" fill="var(--ui-card)" stroke="var(--c-teal)" /><text x="218" y="238" class="s-t" fill="var(--c-teal)">Δ ≤ k (如 k=1~2) ✓</text>
+              <rect x="326" y="223" width="110" height="22" rx="3" fill="var(--ui-card)" stroke="var(--c-rose)" /><text x="332" y="238" class="s-t" fill="var(--c-rose)">Δ &gt; k 过期丢弃 ✗</text>
+              <text x="212" y="264" class="s-t">背压流控：当训练慢于推理时暂停放新题</text>
+
+              <path d="M 446 229 L 470 229" stroke="var(--c-teal)" stroke-width="1.6" />
+              <polygon points="467,225 475,229 467,233" fill="var(--c-teal)" />
+
+              <!-- Off-Policy IS Clipping & Dual-Clip -->
+              <rect x="476" y="178" width="364" height="102" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.4" />
+              <text x="486" y="196" class="s-m" fill="var(--c-teal)">Off-Policy 重要性采样校正（IS Clip + Dual-Clip）</text>
+              <text x="486" y="215" class="s-tag" fill="var(--ui-card-fg)">ρ_t(θ) = π_θ(y_t | x, y_{&lt;t}) / π_behav(y_t | x, y_{&lt;t})</text>
+              <text x="486" y="233" class="s-t">• 策略滞后导致 ρ_t 偏离 1.0：用 [1−ε_low, 1+ε_high] 截断</text>
+              <text x="486" y="249" class="s-t">• <tspan font-weight="700" fill="var(--c-rose)">Dual-Clip（A &lt; 0 下界 c≈3）</tspan>：防负优势下大 ρ_t 引发梯度爆炸</text>
+              <text x="486" y="266" class="s-t">• 监控指标：Clip Fraction &gt; 15% 或 ρ_t 方差飙升 → 立刻收紧 k</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">为什么不能无上限放大陈旧度 k</div>当 <code class="ic">k ≥ 4~8</code> 时，行为策略 <code class="ic">π_behav</code> 与当前训练策略 <code class="ic">π_θ</code> 分布严重脱节，重要性采样比率 <code class="ic">ρ_t</code> 大量落入裁剪区导致有效梯度归零，模型收敛变慢甚至发散；工程甜点通常在 <strong>k = 1~2（One-Step Off-Policy）</strong>。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">One-Step Async（Areal / PipelineRL）的极致性价比</div>只需允许 <strong>1 步异步错拍</strong>（推理池用 <code class="ic">v_t</code> 采下一批的同时，训练池消化 <code class="ic">v_{t-1}</code> 数据），即可消除 80%+ 同步气泡，同时分布偏移极小，实测收敛曲线几乎与严格 On-Policy 重合。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">Dual-Clip 在异步负样本中的救命作用</div>标准 PPO Clip 对 <code class="ic">A_t &lt; 0</code> 且 <code class="ic">ρ_t ≫ 1</code> 没有下界保护——当某条过期错误轨迹被新策略赋予高概率时，会炸出巨额负梯度摧毁权重；开启 <strong>Dual-Clip（max(L_clip, c·A_t), c=3）</strong> 是异步 RL 标配安全阀。</div>
+          </div>
+        </div>
+
+        <!-- Hybrid RL Engine Matrix Table -->
+        <div class="table-wrap">
+          <table class="matrix">
+            <thead>
+              <tr>
+                <th style="width:142px;">引擎部署模式</th>
+                <th>卡利用率与算效</th>
+                <th>权重同步路径</th>
+                <th>Off-Policy 陈旧度</th>
+                <th>典型框架与推荐规模</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pill p-teal">共置混布 (Colocated)</span></td>
+                <td data-label="卡利用率与算效">高（100% 卡投入当前阶段）</td>
+                <td data-label="权重同步路径">机内 CUDA IPC / 原位 Reshard（&lt;2s）</td>
+                <td data-label="Off-Policy 陈旧度">Δ = 0（严格 On-Policy）</td>
+                <td data-label="典型框架与推荐规模">verl HybridEngine · 适合 8~1,024 卡中大规模</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-amber">同步分离 (Sync Disagg)</span></td>
+                <td data-label="卡利用率与算效">偏低（双池配比难调，易互等）</td>
+                <td data-label="权重同步路径">跨机 NCCL Broadcast（2~5s）</td>
+                <td data-label="Off-Policy 陈旧度">Δ = 0（严格 On-Policy）</td>
+                <td data-label="典型框架与推荐规模">早期 OpenRLHF 同步模式 · 仅建议调试或异构验证</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-blue">异步流式分离 (Async)</span></td>
+                <td data-label="卡利用率与算效">极高（训推/沙箱三段完全重叠）</td>
+                <td data-label="权重同步路径">后台异步 RDMA 推送 + 版本路由</td>
+                <td data-label="Off-Policy 陈旧度">Δ ≤ k（典型 k=1~2 + Dual-Clip）</td>
+                <td data-label="典型框架与推荐规模">AReaL / PipelineRL / Async-verl · 千卡+与多轮 Agent RL</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- CHAPTER 4: REWARD SIGNALS, CRITIC-FREE IMPROVEMENTS & STABILITY GOVERNANCE -->
+      <section class="chapter" id="ch4">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-violet">04</span>
+            <div>
+              <h2 class="ch-title">奖励信号深化、Critic-Free 优势改进与稳定性治理闭环</h2>
+              <div class="ch-sub">剖析 ORM 与 PRM 信用分配差异、GRPO 到 Dr.GRPO / DAPO 的数学纠偏，以及 Reward Hacking 与熵坍缩全链路监控干预</div>
+            </div>
+          </div>
+          <span class="pill p-violet">图 10 ~ 图 11 · 算法深化与治理</span>
+        </div>
+
+        <!-- SVG 10 (4A): PRM vs ORM & GRPO -> Dr.GRPO / DAPO -->
+        <div class="visual-block" id="v4a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 10</span>
+              <h3 class="vb-title">过程奖励（PRM）、结果奖励（ORM）与 Critic-Free 优势改进（GRPO → Dr.GRPO / DAPO）</h3>
+            </div>
+            <span class="vb-caption">左：ORM 稀疏结果打分 vs PRM 蒙特卡洛步骤信用分配 · 右：标准 GRPO 偏置剖析与 Dr.GRPO / DAPO 核心改进</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 310" role="img" aria-label="PRM 与 ORM 奖励对比及 GRPO 演进至 Dr.GRPO 和 DAPO 改进原理图">
+              <!-- Left Panel: ORM vs PRM -->
+              <rect x="8" y="8" width="388" height="294" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="29" class="s-h">① ORM（结果奖励）vs PRM（过程奖励）信用分配</text>
+
+              <!-- ORM Box -->
+              <rect x="20" y="42" width="364" height="106" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.55" />
+              <text x="30" y="60" class="s-m" fill="var(--c-blue)">ORM：终局稀疏信号（RLVR 绝对主力）</text>
+              <!-- Steps -->
+              <rect x="30" y="70" width="66" height="26" rx="3" fill="var(--ui-card)" stroke="var(--ui-border)" /><text x="42" y="87" class="s-t">Step 1</text>
+              <path d="M 96 83 L 110 83" stroke="var(--ui-muted-fg)" stroke-width="1.4" />
+              <rect x="112" y="70" width="66" height="26" rx="3" fill="var(--ui-card)" stroke="var(--ui-border)" /><text x="124" y="87" class="s-t">Step 2</text>
+              <path d="M 178 83 L 192 83" stroke="var(--ui-muted-fg)" stroke-width="1.4" />
+              <rect x="194" y="70" width="66" height="26" rx="3" fill="var(--ui-card)" stroke="var(--ui-border)" /><text x="206" y="87" class="s-t">Step 3</text>
+              <path d="M 260 83 L 278 83" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="275,79 283,83 275,87" fill="var(--c-blue)" />
+              <rect x="284" y="68" width="90" height="30" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-width="1.4" />
+              <text x="292" y="87" class="s-tag" fill="var(--c-blue)">r = 1 / 0</text>
+              <text x="30" y="116" class="s-t">• 优势：规则/沙箱零误差，不限制中间思考风格与长度</text>
+              <text x="30" y="133" class="s-t">• 局限：长链路“歪打正着”难定位哪一步出错（稀疏信号）</text>
+
+              <!-- PRM Box -->
+              <rect x="20" y="158" width="364" height="132" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-opacity="0.55" />
+              <text x="30" y="176" class="s-m" fill="var(--c-violet)">PRM：步骤级稠密打分（MCTS 蒙特卡洛标注）</text>
+
+              <rect x="30" y="186" width="80" height="44" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="42" y="202" class="s-t">Step 1</text>
+              <text x="38" y="220" class="s-tag" fill="var(--c-teal)">p=0.92 ✓</text>
+
+              <path d="M 110 208 L 128 208" stroke="var(--c-violet)" stroke-width="1.4" />
+              <rect x="130" y="186" width="80" height="44" rx="4" fill="var(--ui-card)" stroke="var(--c-rose)" />
+              <text x="142" y="202" class="s-t">Step 2</text>
+              <text x="138" y="220" class="s-tag" fill="var(--c-rose)">p=0.14 ✗</text>
+
+              <path d="M 210 208 L 228 208" stroke="var(--c-violet)" stroke-width="1.4" />
+              <rect x="230" y="186" width="144" height="44" rx="4" fill="var(--ui-card)" stroke="var(--c-violet)" />
+              <text x="238" y="202" class="s-m" fill="var(--c-violet)">MCTS Rollout 标注</text>
+              <text x="238" y="219" class="s-t">从 s_k 续采估算胜率</text>
+
+              <text x="30" y="250" class="s-t">• 优势：精准定位首个算术/逻辑谬误，适合 Test-Time 选优</text>
+              <text x="30" y="266" class="s-t">• 局限：大规模在线 RL 中神经网络 PRM 极易被 Reward</text>
+              <text x="30" y="280" class="s-t">  Hacking（且难在探索新解题路径时保持泛化）</text>
+
+              <!-- Right Panel: GRPO -> Dr.GRPO / DAPO -->
+              <rect x="408" y="8" width="444" height="294" rx="7" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-width="1.4" />
+              <text x="420" y="29" class="s-h" fill="var(--c-teal)">② 标准 GRPO 两大隐蔽偏置 → Dr.GRPO / DAPO 系统纠偏</text>
+
+              <!-- Standard GRPO Bias Box -->
+              <rect x="420" y="42" width="420" height="84" rx="5" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.5" />
+              <text x="430" y="60" class="s-m" fill="var(--c-rose)">标准 GRPO 的两处数学偏置（Response-Level Avg &amp; Std 缩放）</text>
+              <text x="430" y="79" class="s-tag" fill="var(--ui-card-fg)">L_GRPO ∝ (1/G) Σ (1/|o_i|) Σ_t [ A_i = (r_i − μ) / std(r) ]</text>
+              <text x="430" y="97" class="s-t">① <tspan font-weight="700" fill="var(--c-rose)">长度偏置</tspan>：除以 |o_i| 使答错的长回复单 Token 惩罚变轻 → 诱发错题废话刷长</text>
+              <text x="430" y="114" class="s-t">② <tspan font-weight="700" fill="var(--c-rose)">难度偏置</tspan>：除以 std(r) 放大极难/极易题（方差小）权重，压低中等核心题梯度</text>
+
+              <!-- Down arrows to Dr.GRPO and DAPO -->
+              <path d="M 526 126 L 526 142 M 734 126 L 734 142" stroke="var(--c-teal)" stroke-width="1.6" />
+              <polygon points="522,139 530,139 526,145" fill="var(--c-blue)" />
+              <polygon points="730,139 738,139 734,145" fill="var(--c-teal)" />
+
+              <!-- Dr.GRPO Card -->
+              <rect x="420" y="146" width="204" height="144" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="430" y="166" class="s-h" fill="var(--c-blue)">Dr.GRPO（去偏无偏估计）</text>
+              <line x1="430" y1="175" x2="614" y2="175" stroke="var(--c-blue)" stroke-opacity="0.3" />
+              <text x="430" y="193" class="s-m">1. 去掉 1/|o_i| 归一化</text>
+              <text x="430" y="208" class="s-t">改按固定最大长度常值除，</text>
+              <text x="430" y="222" class="s-t">消除“错答刷长减惩”漏洞</text>
+              <text x="430" y="242" class="s-m">2. 去掉 std(r) 分母</text>
+              <text x="430" y="258" class="s-tag" fill="var(--c-blue)">A_i = r_i − mean({r})</text>
+              <text x="430" y="276" class="s-t">回归无偏梯度估计，提效省 Token</text>
+
+              <!-- DAPO Card -->
+              <rect x="634" y="146" width="206" height="144" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="644" y="166" class="s-h" fill="var(--c-teal)">DAPO（四大生产级增强）</text>
+              <line x1="644" y1="175" x2="830" y2="175" stroke="var(--c-teal)" stroke-opacity="0.3" />
+              <text x="644" y="193" class="s-m" fill="var(--c-teal)">1. Clip-Higher（非对称裁剪）</text>
+              <text x="644" y="208" class="s-t">ε_low=0.2, ε_high=0.28 保探索</text>
+              <text x="644" y="226" class="s-m" fill="var(--c-teal)">2. Dynamic Sampling</text>
+              <text x="644" y="241" class="s-t">过采样并滤除全0/全1废组</text>
+              <text x="644" y="259" class="s-m" fill="var(--c-teal)">3. Token-Level + 软超长惩</text>
+              <text x="644" y="275" class="s-t">全批 Token 平均 + 软长度衰减</text>
+            </svg>
+          </div>
+
+          <div class="formula-strip">
+            <div class="formula-card">
+              <div><strong>DAPO 非对称裁剪（Clip-Higher）</strong></div>
+              <div class="formula-eq">clip(ρ_t, 1 − ε_low, 1 + ε_high), ε_high &gt; ε_low</div>
+              <div>放宽上界（如 0.28）允许低概率高价值“探索性推理 Token”（如“等等，我换个思路”）顺利上浮，强力延缓熵坍缩。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>Dynamic Sampling 有效梯度过滤</strong></div>
+              <div class="formula-eq">0 &lt; |{o_i : Verify(o_i) = 1}| &lt; G</div>
+              <div>标准 GRPO 随着训练后期正确率上升，全 1 组占比暴增导致有效 Batch 萎缩；动态过采样补齐非零方差组维持梯度信噪比。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>Token-Level Policy Gradient Loss</strong></div>
+              <div class="formula-eq">L = (1 / Σ|o_i|) Σ_i Σ_t min(ρ_t A_i, clip(ρ_t) A_i)</div>
+              <div>在长思维链下，每条样本不再按自身长度稀释权重，而是让所有有效 Token 平等贡献梯度，显著提升长链学习效率。</div>
+            </div>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">为什么大规模 RL 普遍慎用神经网络 PRM</div>DeepSeek-R1 等工程实践验证：在超长自由思考链中，很难客观界定某一步是否“绝对错误”（模型常先走弯路再回溯）；且一旦把可微 PRM 接入在线 RL，策略会在数百步内迅速学会生成 <strong>“迎合 PRM 偏好但实际跑偏”</strong> 的高分废话。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">Dr.GRPO 与 DAPO 的互补实战价值</div>若目标是<strong>低成本防废话膨胀</strong>，Dr.GRPO 的去长度/方差偏置立竿见影；若面向<strong>数千步大规模推理冲榜</strong>，DAPO 的 Clip-Higher + Dynamic Sampling + 移除重 KL 约束能大幅拉高训练后期天花板。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">Overlong Reward Shaping 的细节</div>当超长回复被硬截断（Hit Max Length）时，如果直接赋予 <code class="ic">r = 0</code> 或强负分，会误伤原本推理正确只是差几百 Token 写完的好样本；采用<strong>渐进式软惩罚区间（如 28K~32K 线性衰减）</strong>或 Mask 截断样本损失可明显稳定长度曲线。</div>
+          </div>
+        </div>
+
+        <!-- SVG 11 (4B): Reward Hacking, Entropy Collapse & KL Explosion Governance -->
+        <div class="visual-block" id="v4b">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 11</span>
+              <h3 class="vb-title">Reward Hacking、熵坍缩与 KL 失控诊断治理闭环</h3>
+            </div>
+            <span class="vb-caption">四大核心监控曲线的异常指纹识别（废话刷长、早熟坍缩、KL 爆炸）与工程止血干预策略</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 322" role="img" aria-label="Reward、Policy Entropy、Response Length 与 KL Divergence 四大异常形态监控与治理闭环图">
+              <!-- Top 2x2 Diagnostic Charts -->
+              <!-- Chart 1: Reward vs True Eval (Reward Hacking) -->
+              <rect x="8" y="8" width="204" height="148" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="18" y="26" class="s-m" fill="var(--c-rose)">① Reward 虚高（Hacking）</text>
+              <line x1="26" y1="122" x2="196" y2="122" stroke="var(--ui-muted-fg)" stroke-width="1.2" />
+              <line x1="26" y1="122" x2="26" y2="40" stroke="var(--ui-muted-fg)" stroke-width="1.2" />
+              <!-- Train reward rising -->
+              <path d="M 28 112 Q 80 86 124 66 T 192 46" fill="none" stroke="var(--c-blue)" stroke-width="2" />
+              <text x="116" y="48" class="s-tag" fill="var(--c-blue)">Train RM ↑</text>
+              <!-- Eval accuracy dropping -->
+              <path d="M 28 114 Q 80 88 116 82 T 192 108" fill="none" stroke="var(--c-rose)" stroke-width="2" stroke-dasharray="4 2" />
+              <text x="118" y="114" class="s-tag" fill="var(--c-rose)">真实 Eval ↓</text>
+              <text x="18" y="144" class="s-t">指纹：训练分猛涨，留出集背离</text>
+
+              <!-- Chart 2: Policy Entropy Collapse -->
+              <rect x="220" y="8" width="204" height="148" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="230" y="26" class="s-m" fill="var(--c-amber)">② Policy Entropy 熵坍缩</text>
+              <line x1="238" y1="122" x2="408" y2="122" stroke="var(--ui-muted-fg)" stroke-width="1.2" />
+              <line x1="238" y1="122" x2="238" y2="40" stroke="var(--ui-muted-fg)" stroke-width="1.2" />
+              <!-- Healthy entropy gentle decay -->
+              <path d="M 240 50 Q 310 64 404 78" fill="none" stroke="var(--c-teal)" stroke-width="2" stroke-dasharray="4 2" />
+              <text x="328" y="68" class="s-tag" fill="var(--c-teal)">健康缓降</text>
+              <!-- Collapsed entropy cliff -->
+              <path d="M 240 50 Q 272 56 296 112 L 404 118" fill="none" stroke="var(--c-amber)" stroke-width="2.2" />
+              <text x="314" y="108" class="s-tag" fill="var(--c-amber)">早熟跌零 ✗</text>
+              <text x="230" y="144" class="s-t">指纹：G 条轨迹趋同，丧失探索</text>
+
+              <!-- Chart 3: Response Length Explosion / Repetitive -->
+              <rect x="432" y="8" width="204" height="148" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="442" y="26" class="s-m" fill="var(--c-violet)">③ 长度失控 / 截断飙升</text>
+              <line x1="450" y1="122" x2="620" y2="122" stroke="var(--ui-muted-fg)" stroke-width="1.2" />
+              <line x1="450" y1="122" x2="450" y2="40" stroke="var(--ui-muted-fg)" stroke-width="1.2" />
+              <!-- Healthy step growth -->
+              <path d="M 452 110 Q 520 92 616 74" fill="none" stroke="var(--c-teal)" stroke-width="2" stroke-dasharray="4 2" />
+              <text x="536" y="96" class="s-tag" fill="var(--c-teal)">有效长思考</text>
+              <!-- Runaway spike hitting ceiling -->
+              <path d="M 452 110 Q 498 100 528 46 L 616 46" fill="none" stroke="var(--c-violet)" stroke-width="2.2" />
+              <text x="532" y="60" class="s-tag" fill="var(--c-violet)">撞 MaxLen 复读</text>
+              <text x="442" y="144" class="s-t">指纹：截断率 &gt;15%，循环自言自语</text>
+
+              <!-- Chart 4: KL Divergence Explosion -->
+              <rect x="644" y="8" width="208" height="148" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="654" y="26" class="s-m" fill="var(--c-blue)">④ KL 散度失控与语言退化</text>
+              <line x1="662" y1="122" x2="836" y2="122" stroke="var(--ui-muted-fg)" stroke-width="1.2" />
+              <line x1="662" y1="122" x2="662" y2="40" stroke="var(--ui-muted-fg)" stroke-width="1.2" />
+              <!-- Healthy bounded KL -->
+              <path d="M 664 114 Q 736 96 832 94" fill="none" stroke="var(--c-teal)" stroke-width="2" stroke-dasharray="4 2" />
+              <text x="748" y="110" class="s-tag" fill="var(--c-teal)">受控平稳区</text>
+              <!-- Exploding KL -->
+              <path d="M 664 114 Q 724 104 762 44 L 832 42" fill="none" stroke="var(--c-rose)" stroke-width="2.2" />
+              <text x="688" y="62" class="s-tag" fill="var(--c-rose)">KL 指数爆炸！</text>
+              <text x="654" y="144" class="s-t">指纹：乱码、语种混杂、Grad 尖峰</text>
+
+              <!-- Connector down to Governance Loop -->
+              <path d="M 110 156 L 110 174 M 322 156 L 322 174 M 534 156 L 534 174 M 748 156 L 748 174" stroke="var(--ui-muted-fg)" stroke-width="1.4" stroke-dasharray="3 2" />
+
+              <!-- Bottom Panel: Closed-Loop Engineering Interventions -->
+              <rect x="8" y="174" width="844" height="140" rx="7" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-width="1.5" />
+              <text x="20" y="195" class="s-h" fill="var(--c-teal)">工程止血与自适应治理工具箱（按异常指纹精准施治）</text>
+
+              <rect x="20" y="206" width="196" height="96" rx="5" fill="var(--tint-rose)" />
+              <text x="30" y="224" class="s-m" fill="var(--c-rose)">治 Reward Hacking</text>
+              <text x="30" y="241" class="s-t">• 沙箱/规则替代可微 RM</text>
+              <text x="30" y="256" class="s-t">• 留出隐藏验证集实时盲评</text>
+              <text x="30" y="271" class="s-t">• RM 集成（Ensemble）+ </text>
+              <text x="30" y="286" class="s-t">  最差项惩罚（Worst-Case）</text>
+
+              <rect x="228" y="206" width="196" height="96" rx="5" fill="var(--tint-amber)" />
+              <text x="238" y="224" class="s-m" fill="var(--c-amber)">治熵坍缩（早熟）</text>
+              <text x="238" y="241" class="s-t">• 开启 Clip-Higher (0.28)</text>
+              <text x="238" y="256" class="s-t">• 适度调高采样温度 T≥1.0</text>
+              <text x="238" y="271" class="s-t">• 过滤全1废组 + 题目难度</text>
+              <text x="238" y="286" class="s-t">  课程升级（防题太简单）</text>
+
+              <rect x="436" y="206" width="196" height="96" rx="5" fill="var(--tint-violet)" />
+              <text x="446" y="224" class="s-m" fill="var(--c-violet)">治废话刷长与复读</text>
+              <text x="446" y="241" class="s-t">• 切 Dr.GRPO 去长度偏置</text>
+              <text x="446" y="256" class="s-t">• N-gram 重复度硬惩罚</text>
+              <text x="446" y="271" class="s-t">• Overlong 软缓冲扣分区</text>
+              <text x="446" y="286" class="s-t">• 正确轨迹中鼓励简洁解法</text>
+
+              <rect x="644" y="206" width="196" height="96" rx="5" fill="var(--tint-blue)" />
+              <text x="654" y="224" class="s-m" fill="var(--c-blue)">治 KL 爆炸与发散</text>
+              <text x="654" y="241" class="s-t">• 改用 k3 无偏非负 KL 估计</text>
+              <text x="654" y="256" class="s-t">• 自适应动态 β_KL 控制器</text>
+              <text x="654" y="271" class="s-t">• 降低 Actor LR (1e-6 级)</text>
+              <text x="654" y="286" class="s-t">• 触发阈值自动回滚快照</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">k3 无偏非负 KL 估计器（Schulman）</div>直接用 <code class="ic">log π − log π_ref</code> 计算 KL 在单样本上可能出现负值且方差极大；生产 RL 统一采用 <strong>k3 估计器：<code class="ic">(π_ref/π) − log(π_ref/π) − 1</code></strong>，严格保证逐 Token 非负且低方差，彻底杜绝 KL 项反向拉爆训练。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">高熵“分叉词（Forking Tokens）”决定推理上限</div>最新研究发现，RLVR 中 80% 的策略梯度有效收益来自约 <strong>20% 的高熵关键决策 Token</strong>（如“但是”、“验证一下”、“换种方法”）；保护策略熵不提前掉零，等价于保住模型自我纠错的搜索分支能力。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">长度曲线的健康与病态鉴别法</div>健康的 Long-CoT 演进表现为<strong>“响应长度上升伴随 Pass@1 与截断率平稳”</strong>；如果出现长度直线拉满上限、同时重复 N-gram 率飙升且正确率停滞，说明已触发长度 Hacking 或复读退化，必须立刻中断排查。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 5: MULTI-STAGE REASONING RECIPE & SYNTHETIC DATA FLYWHEEL -->
+      <section class="chapter" id="ch5">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-rose">05</span>
+            <div>
+              <h2 class="ch-title">多阶段推理模型训练配方与合成数据迭代飞轮</h2>
+              <div class="ch-sub">将冷启动 Long-CoT、大规模 RLVR、拒绝采样蒸馏与全场景混合对齐编织成持续进化的闭环飞轮</div>
+            </div>
+          </div>
+          <span class="pill p-rose">图 12 · 终局配方与飞轮</span>
+        </div>
+
+        <div class="visual-block" id="v5a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 12</span>
+              <h3 class="vb-title">多阶段推理模型训练配方（Cold-Start → RLVR → Rejection Sampling → 全场景混合 RL）</h3>
+            </div>
+            <span class="vb-caption">兼顾极致数理代码推理上限与通用对话/指令/安全全面均衡的工业级多阶段演进闭环</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 314" role="img" aria-label="多阶段推理模型训练配方与拒绝采样合成数据迭代飞轮架构图">
+              <!-- Top Main 4-Stage Pipeline -->
+              <!-- Stage 1: Cold-Start SFT -->
+              <rect x="10" y="18" width="186" height="148" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.4" />
+              <rect x="20" y="28" width="76" height="18" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="27" y="41" class="s-tag" fill="var(--c-blue)">PHASE 1</text>
+              <text x="20" y="64" class="s-h" fill="var(--c-blue)">冷启动 Long-CoT SFT</text>
+              <text x="20" y="83" class="s-t">• 精选数千条高质量长思考</text>
+              <text x="20" y="98" class="s-t">  示范（含反思与验算结构）</text>
+              <text x="20" y="116" class="s-t">• 锚定 &lt;think&gt; 输出格式与</text>
+              <text x="20" y="131" class="s-t">  语言可读性，加速 RL 启动</text>
+              <text x="20" y="153" class="s-tag" fill="var(--c-blue)">基座：Base Checkpoint</text>
+
+              <path d="M 196 92 L 220 92" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="217,88 225,92 217,96" fill="var(--c-blue)" />
+
+              <!-- Stage 2: Large-Scale Reasoning RLVR -->
+              <rect x="226" y="18" width="188" height="148" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.5" />
+              <rect x="236" y="28" width="76" height="18" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="243" y="41" class="s-tag" fill="var(--c-teal)">PHASE 2</text>
+              <text x="236" y="64" class="s-h" fill="var(--c-teal)">大规模推理 RLVR</text>
+              <text x="236" y="83" class="s-t">• 聚焦数学/竞赛代码/逻辑</text>
+              <text x="236" y="98" class="s-t">  等高信噪比可验证题库</text>
+              <text x="236" y="116" class="s-t">• GRPO / DAPO + 沙箱验证</text>
+              <text x="236" y="131" class="s-t">  + 语言一致性辅助奖励</text>
+              <text x="236" y="153" class="s-tag" fill="var(--c-teal)">目标：推高推理上限</text>
+
+              <path d="M 414 92 L 438 92" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="435,88 443,92 435,96" fill="var(--c-teal)" />
+
+              <!-- Stage 3: Rejection Sampling & SFT Consolidation -->
+              <rect x="444" y="18" width="190" height="148" rx="6" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-width="1.5" />
+              <rect x="454" y="28" width="76" height="18" rx="4" fill="var(--ui-card)" stroke="var(--c-amber)" />
+              <text x="461" y="41" class="s-tag" fill="var(--c-amber)">PHASE 3</text>
+              <text x="454" y="64" class="s-h" fill="var(--c-amber)">拒绝采样 + 全域 SFT</text>
+              <text x="454" y="83" class="s-t">• 用 P2 强推理模型大量采样</text>
+              <text x="454" y="98" class="s-t">  过滤出 600K 优质推理轨迹</text>
+              <text x="454" y="116" class="s-t">• 混入 200K 写作/角色/翻译</text>
+              <text x="454" y="131" class="s-t">  通用数据重训 Base 模型</text>
+              <text x="454" y="153" class="s-tag" fill="var(--c-amber)">目标：推理+通用双融合</text>
+
+              <path d="M 634 92 L 658 92" stroke="var(--c-violet)" stroke-width="1.8" />
+              <polygon points="655,88 663,92 655,96" fill="var(--c-violet)" />
+
+              <!-- Stage 4: All-Scenario Hybrid RL -->
+              <rect x="664" y="18" width="186" height="148" rx="6" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-width="1.6" />
+              <rect x="674" y="28" width="76" height="18" rx="4" fill="var(--ui-card)" stroke="var(--c-violet)" />
+              <text x="681" y="41" class="s-tag" fill="var(--c-violet)">PHASE 4</text>
+              <text x="674" y="64" class="s-h" fill="var(--c-violet)">全场景混合 RL 对齐</text>
+              <text x="674" y="83" class="s-t">• 推理题：继续走规则 Verifier</text>
+              <text x="674" y="98" class="s-t">• 开放题：走通用偏好 RM /</text>
+              <text x="674" y="113" class="s-t">  LLM-as-a-Judge 细粒度打分</text>
+              <text x="674" y="131" class="s-t">• 叠加安全与拒答护栏对齐</text>
+              <text x="674" y="153" class="s-tag" fill="var(--c-violet)">产出：旗舰推理模型</text>
+
+              <!-- Feedback Flywheel Path from Phase 4 back to Phase 1/3 and Distillation -->
+              <path d="M 757 166 L 757 204 L 103 204 L 103 172" fill="none" stroke="var(--c-rose)" stroke-width="1.8" stroke-dasharray="5 3" />
+              <polygon points="99,175 107,175 103,167" fill="var(--c-rose)" />
+
+              <!-- Flywheel Badge on the feedback path -->
+              <rect x="278" y="191" width="304" height="26" rx="13" fill="var(--tint-rose)" stroke="var(--c-rose)" />
+              <text x="294" y="208" class="s-tag" fill="var(--c-rose)">↻ 合成数据飞轮：旗舰模型生成更难轨迹 → 反哺下一代</text>
+
+              <!-- Bottom 2 Downstream Value Cards -->
+              <rect x="10" y="228" width="414" height="76" rx="6" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-opacity="0.55" />
+              <text x="22" y="248" class="s-h" fill="var(--c-blue)">① 跨代演进：Self-Improvement 迭代飞轮</text>
+              <text x="22" y="266" class="s-t">• 每代 RL 产出的高难解经 Verifier + 简洁性/可读性规则严格筛洗，</text>
+              <text x="22" y="282" class="s-t">  反哺下一代冷启动 SFT 与更强底座，突破人类标注数据枯竭天花板。</text>
+              <text x="22" y="296" class="s-tag" fill="var(--c-blue)">关键约束：严控合成数据去重与分布多样性，防止模型坍缩（Model Collapse）</text>
+
+              <rect x="436" y="228" width="414" height="76" rx="6" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-opacity="0.55" />
+              <text x="448" y="248" class="s-h" fill="var(--c-teal)">② 尺寸下沉：大模型推理轨迹蒸馏小模型（7B~32B）</text>
+              <text x="448" y="266" class="s-t">• 用旗舰 RL 模型采出的百万级 Long-CoT 轨迹直接 SFT 蒸馏小尺寸底座，</text>
+              <text x="448" y="282" class="s-t">  效果往往远超小模型从零独立跑 RLVR，再叠加轻量 RL 实现高性价比上线。</text>
+              <text x="448" y="296" class="s-tag" fill="var(--c-teal)">工程结论：强模型靠 RL 探索未知边界，小模型靠 Distillation 继承思维模式</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">为什么阶段 3 要回到 Base 重训 SFT</div>阶段 2 经数千步纯数学/代码 RLVR 后，模型虽推理极强但常出现<strong>通用写作僵硬、爱过度思考简单问候</strong>的“偏科”；通过拒绝采样把它的推理能力提纯为干净轨迹，混合通用数据回训 Base，能一键恢复全面能力。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">混合 RL 的多奖励尺度对齐难题</div>阶段 4 同时混跑规则 Verifier（0/1 离散值）与通用 RM（连续打分）时，不同任务组方差差异巨大；必须按 <strong>Prompt 任务域独立归一化或设定对齐的 Reward Scale</strong>，防止梯度被某单一高方差任务主导。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">蒸馏 vs 直接 RL 的算力边界</div>实践表明，对于 7B~32B 模型，<strong>强模型蒸馏 SFT + 短程 RLVR</strong> 在数学/代码基准上的算力投入产出比远高于从零跑万步 RL；但要突破当代最强教师模型的智力上限，大规模在线 RLVR 仍是唯一路径。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 6: PRODUCTION CONFIG MATRIX & ENGINEERING FAQ -->
+      <section class="chapter" id="ch6">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-amber">06</span>
+            <div>
+              <h2 class="ch-title">后训练与 RL 集群选型矩阵 &amp; 典型生产排障 FAQ</h2>
+              <div class="ch-sub">覆盖不同模型规模与对齐目标的工程配方对照，以及 Rollout 慢、精度错位、全 0 废组与稳定性排障深挖</div>
+            </div>
+          </div>
+          <span class="pill p-amber">工程实践参考</span>
+        </div>
+
+        <div class="table-wrap" style="margin-top:0;">
+          <table class="matrix">
+            <thead>
+              <tr>
+                <th style="width:142px;">后训练场景与规模</th>
+                <th>推荐算法与损失组合</th>
+                <th>训推引擎与并行架构</th>
+                <th>关键工程配置与防坑要点</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pill p-blue">7B~32B 领域 SFT</span></td>
+                <td data-label="推荐算法与损失组合">SFT + FFD Packing + Token-Mean Loss</td>
+                <td data-label="训推引擎与并行架构">FSDP2 / ZeRO-2 + FlashAttn Varlen</td>
+                <td data-label="关键工程配置与防坑要点">严格块对角 Mask + 重置 RoPE；保 &lt;eos&gt; 梯度；LR 1e-5~2e-5</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-violet">通用风格/安全快速对齐</span></td>
+                <td data-label="推荐算法与损失组合">Iterative DPO / Online DPO 或 PPO</td>
+                <td data-label="训推引擎与并行架构">离线批量采样 + FSDP/Megatron 训练</td>
+                <td data-label="关键工程配置与防坑要点">DPO 加轻量 NLL 正则防 chosen 似然下降；多轮重采缓解分布漂移</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-teal">32B~70B 推理 RLVR</span></td>
+                <td data-label="推荐算法与损失组合">GRPO / Dr.GRPO / DAPO (G=8~16)</td>
+                <td data-label="训推引擎与并行架构">Colocated HybridEngine (vLLM + Megatron)</td>
+                <td data-label="关键工程配置与防坑要点">CUDA IPC 秒级同步 + Sleep Mode 复用显存 + Clip-Higher + 沙箱异步校验</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-amber">600B+ MoE 旗舰 RLVR</span></td>
+                <td data-label="推荐算法与损失组合">DAPO + Dynamic Sampling + 多阶段飞轮</td>
+                <td data-label="训推引擎与并行架构">千卡级异步分离式 (k=1~2) + FP8 Rollout</td>
+                <td data-label="关键工程配置与防坑要点">Partial Rollout 消长尾 + Dual-Clip 防陈旧炸梯 + TIS 校正 FP8 错位</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-rose">多轮 Agent 环境 RL</span></td>
+                <td data-label="推荐算法与损失组合">多轮轨迹 Mask GRPO / PPO + 环境沙箱</td>
+                <td data-label="训推引擎与并行架构">完全解耦异步流式 Rollout + 高密微虚机池</td>
+                <td data-label="关键工程配置与防坑要点">工具返回 Observation Token 必须置 Loss Mask=0；按环境超时分级熔断</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="qa-grid">
+          <div class="qa-item">
+            <div class="qa-q">Q1 · 大规模 GRPO 训练中 Rollout 耗时占 75%+，如何系统性把单步吞吐翻倍？</div>
+            <ol class="qa-steps">
+              <li><strong>抓长尾木桶</strong>：先统计单步内各序列生成长度 P50 / P95 / P99，若 P99 达 P50 的 4× 以上，引入 <strong>Partial Rollout（截断续采）</strong> 或 <strong>One-Step 异步流式</strong> 彻底消掉尾端同步空等。</li>
+              <li><strong>压单卡 Decode 成本</strong>：开启组内 <strong>Prefix KV Cache 共享</strong>、切 <strong>FP8 推理权重 + KV 量化</strong> 翻倍并发批大小，并用 <strong>MTP 投机解码</strong> 加速尾端低并发生成。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>优化 RL 吞吐必须先看“Decode 尾端有效 Batch Size”和“Sync 停顿秒数”，盲目调大训练侧 MFU 收益不足 10%。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q2 · Rollout 用 vLLM/SGLang 采样，Actor 用 Megatron/FSDP 算梯度，两者 log_prob 对不齐怎么办？</div>
+            <ol class="qa-steps">
+              <li><strong>定位根因</strong>：两大引擎在 GEMM 累加顺序、FlashAttn 内核实现、尤其开启 <strong>FP8 Rollout + BF16 Actor</strong> 或 MoE 路由微扰时，会导致采样策略与重算策略间出现隐性 Off-Policy 偏差，使重要性比率 <code class="ic">ρ_t</code> 剧烈抖动。</li>
+              <li><strong>工程解法</strong>：先排查权重名映射、RoPE 精度与 Chat Template Tokenizer 一致性（要求单步最大 logp 差 &lt; 0.05）；在不可避免的 FP8/BF16 异构下，将推理引擎吐出的 <strong>真实采样 logp 作为行为策略</strong>，叠加 <strong>Truncated Importance Sampling (TIS)</strong> 截断极端比值。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>上线任何新推理引擎或量化内核前，必须做零更新单步 <code class="ic">log π_infer vs log π_train</code> KL 对齐校验（应逼近 0）。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q3 · RLVR 跑了几百步后，组内全是全 0 或全 1 样本，训练曲线停滞怎么办？</div>
+            <ol class="qa-steps">
+              <li><strong>诊断信号</strong>：监控每步 <code class="ic">zero_std_group_ratio</code>（零方差组占比）。全 0 说明题太难底座够不到，全 1 说明题已练熟，两者优势 <code class="ic">A_i ≡ 0</code> 都在白烧 Rollout 算力。</li>
+              <li><strong>组合解法</strong>：引入 <strong>DAPO Dynamic Sampling</strong> 动态过滤全 0/全 1 组并持续过采样补齐有效 Batch；同时建立 <strong>离线 Pass@K 难度分桶 + 课程学习（Curriculum）</strong>，动态淘汰连续多轮全对的简单题，逐步混入中高难竞赛题。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>保持训练集单题平均通过率落在 <strong>20%~75% 的最大信息熵区间</strong>，是 RLVR 持续涨点的核心数据杠杆。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q4 · 推理模型 RL 训练中出现“疯狂重复废话”或“中英混杂退化”，如何精准修复？</div>
+            <ol class="qa-steps">
+              <li><strong>排查长度偏置</strong>：检查是否仍在使用原始 GRPO 的 <code class="ic">1/|o_i|</code> 样本平均——它会奖励错误长回答；切换为 <strong>Dr.GRPO 去偏</strong> 或 <strong>Token-Level Loss</strong>。</li>
+              <li><strong>施加定向约束</strong>：对触发 N-gram 死循环的回复施加明确重复惩罚；加入 <strong>Overlong 软缓冲长度惩罚</strong> 替代硬截断；对跨语种漂移在奖励函数中加入轻量 <strong>语言一致性系数</strong>（如要求思考与提问语种一致）。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>切忌一刀切猛砍最大长度上限（会直接扼杀深度反思）；应通过去偏损失 + 重复惩罚精准挤掉“低信息密度水分”。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q5 · 高并发代码 RL 沙箱经常把宿主机打挂或被模型“钻空子骗分”，怎么建生产防线？</div>
+            <ol class="qa-steps">
+              <li><strong>强隔离执行层</strong>：严禁用宿主机裸子进程跑 <code class="ic">exec()</code>；必须采用 <strong>gVisor / Firecracker 微虚机</strong> 或无特权只读容器，硬限制单任务 CPU 核数、内存（如 512MB）、进程数（防 Fork Bomb）、磁盘写与全断外网。</li>
+              <li><strong>防 Verifier Hacking</strong>：测试脚本与用户代码分进程隔离通信（防篡改全局变量或 Hook <code class="ic">assert</code> / <code class="ic">sys.exit(0)</code>）；定时人工抽检高分短代码与异常通过样本，补齐边界单测。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>RL 模型是天生的“边界漏洞挖掘机”——任何可被代码触及的测评脚本脆弱点，都会在几百步内被策略自动利用。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q6 · 多轮 Agent 工具调用 RL（Search / Code Interpreter）与单轮 RLVR 有哪些关键架构差异？</div>
+            <ol class="qa-steps">
+              <li><strong>精细 Loss Masking</strong>：一条多轮轨迹交错包含模型输出与工具返回的 Observation；计算策略梯度和 KL 时，<strong>必须将所有工具返回 Token 的 Mask 置 0</strong>，只对模型自主生成的思考与动作 Token 反传梯度。</li>
+              <li><strong>长程异步 Rollout</strong>：外部 API 检索或容器交互延迟波动极大（100ms~30s），同步批采样会严重阻塞 GPU；必须采用 <strong>基于协程的异步轨迹管理器（Agent Loop）</strong>，按请求粒度随时释放与重新调度 KV Cache。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>多轮 Agent RL 的核心瓶颈从纯 GPU 计算转向“异步环境调度 + KV Prefix 高效复用 + 长程信用分配”。</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var themeBtn = document.getElementById('themeToggle');
+      function syncTheme() {
+        if (!themeBtn) return;
+        var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        themeBtn.textContent = isDark ? '浅色模式' : '深色模式';
+      }
+      if (themeBtn) {
+        syncTheme();
+        themeBtn.addEventListener('click', function () {
+          var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+          if (isDark) {
+            document.documentElement.removeAttribute('data-theme');
+            try { localStorage.setItem('maas-handbook-theme', 'light'); } catch (e) {}
+          } else {
+            document.documentElement.setAttribute('data-theme', 'dark');
+            try { localStorage.setItem('maas-handbook-theme', 'dark'); } catch (e) {}
+          }
+          syncTheme();
+        });
+      }
+
+      var links = Array.prototype.slice.call(document.querySelectorAll('.toc-link, .toc-sub'));
+      links.forEach(function (a) {
+        a.addEventListener('click', function () {
+          links.forEach(function (x) { x.classList.remove('is-active'); });
+          a.classList.add('is-active');
+        });
+      });
+
+      if ('IntersectionObserver' in window && document.documentElement.classList.contains('is-standalone')) {
+        var targets = links.map(function (a) {
+          var id = (a.getAttribute('href') || '').slice(1);
+          return { link: a, el: document.getElementById(id) };
+        }).filter(function (t) { return t.el; });
+
+        var obs = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              var found = targets.find(function (t) { return t.el === entry.target; });
+              if (found) {
+                links.forEach(function (x) { x.classList.remove('is-active'); });
+                found.link.classList.add('is-active');
+              }
+            }
+          });
+        }, { rootMargin: '-12% 0px -75% 0px', threshold: 0 });
+
+        targets.forEach(function (t) { obs.observe(t.el); });
+      }
+    })();
+  </script>
+</body>
+</html>

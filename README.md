@@ -11,7 +11,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | 01 | **MaaS 平台及服务** | 已上线 | [`topics/maas-platform/index.html`](topics/maas-platform/index.html) | 四层分层架构、Roofline 硬件本质、PD 分离、PagedAttention / RadixAttention / 分层 KV、MoE 大 EP + TBO + EPLB、投机解码、KV 感知路由与 24h 潮汐混部、两阶段 Token 流控与 PTU 隔离、Multi-LoRA 与 EvalOps、6 段延迟拆解与流式风控、Agentic / 多模态演进 |
 | 02 | **预训练与分布式并行** | 已上线 | [`topics/pretraining-distributed/index.html`](topics/pretraining-distributed/index.html) | 万卡四层训练全景、16Ψ 显存账本与 Scaling Law / MFU 拆解、ZeRO-1/2/3 与 FSDP、TP+SP 算子切分、PP 流水线气泡消除（GPipe / 1F1B / VPP / ZeroBubble / DualPipe）、CP 长序列并行（Ring Attention vs Ulysses / USP）、MoE EP 与 Aux-Loss-Free 负载均衡、三级计算通信重叠、FP8 细粒度 Scaling、FlashAttention 与选择性重计算、NVSwitch / Rail-IB 拓扑映射与 Ring/Tree/NVLS、万卡故障容错、异步三级快照与 Loss Spike 数值稳定闭环 |
-| 03 | 后训练与强化学习（SFT / RLVR） | 规划中 | — | 推理/训练混布、Rollout 加速、Reward 体系与对齐 |
+| 03 | **后训练与强化学习（SFT / RLVR）** | 已上线 | [`topics/post-training-rlvr/index.html`](topics/post-training-rlvr/index.html) | 后训练四层全景架构、Base→SFT→RLHF→RLVR 长思考涌现链路、SFT Sequence Packing 与块对角/回复掩码、PPO / GRPO / DPO 对齐算法对比、RLVR 数学符号与 gVisor/Firecracker 高并发代码沙箱流水线、分离式 vs 共置混布 HybridEngine、Rollout 长尾 Straggler 治理与 Partial Rollout/投机加速、Actor 权重秒级热同步（CUDA IPC + NCCL Broadcast）、有界陈旧度异步 Off-Policy RL 与 Dual-Clip、PRM/ORM 与 Dr.GRPO/DAPO 优势纠偏、Reward Hacking/熵坍缩/KL 失控治理闭环、多阶段推理配方与合成数据飞轮 |
 | 04 | Agent 系统与工具编排 | 规划中 | — | 上下文工程、沙箱隔离、长程状态管理与记忆架构 |
 | 05 | 评测体系与安全治理 | 规划中 | — | EvalOps、自动化回归门禁、内容安全与隐私合规 |
 | 06 | 模型核心架构与长上下文演进 | 规划中 | — | Transformer 底座、GQA / MLA、Sparse MoE、RoPE 与 Ring Attention、原生多模态与 Hybrid 架构 |
@@ -28,8 +28,10 @@ LLM/
 └── topics/
     ├── maas-platform/
     │   └── index.html                # 专题 01：MaaS 平台及服务原理图解（12 张内联 SVG）
-    └── pretraining-distributed/
-        └── index.html                # 专题 02：预训练与分布式并行原理图解（12 张内联 SVG）
+    ├── pretraining-distributed/
+    │   └── index.html                # 专题 02：预训练与分布式并行原理图解（12 张内联 SVG）
+    └── post-training-rlvr/
+        └── index.html                # 专题 03：后训练与强化学习（SFT / RLVR）原理图解（12 张内联 SVG）
 ```
 
 ## 本地阅读

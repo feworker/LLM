@@ -276,7 +276,7 @@
 
     .roadmap-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 12px;
     }
     .road-card {
@@ -344,7 +344,7 @@
 
     <div class="section-head">
       <h2 class="section-title">已上线专题</h2>
-      <span class="section-meta">点击专题卡片进入完整图文手册（2 篇已发布）</span>
+      <span class="section-meta">点击专题卡片进入完整图文手册（3 篇已发布）</span>
     </div>
 
     <div class="featured-list">
@@ -387,19 +387,34 @@
           <div class="mini-mod"><strong>04~06 · 拓扑、容错与选型</strong>NVSwitch/Rail-IB 映射 · 异步三级快照 · Loss Spike 治理 · 工程 FAQ</div>
         </div>
       </a>
+
+      <a class="featured-card" href="topics/post-training-rlvr/index.html">
+        <div>
+          <div class="fc-meta">
+            <span class="pill p-blue">专题 03</span>
+            <span class="pill p-live">已上线 · 12 张核心原理图</span>
+          </div>
+          <h3 class="fc-title">后训练与强化学习（SFT / RLVR）：对齐算法、训推一体引擎与长思考推理演进图解</h3>
+          <p class="fc-desc">
+            面向大规模后训练与推理模型（Reasoning Model）研发的系统工程参考，完整覆盖从 SFT Sequence Packing 与精细损失掩码、DPO / PPO / GRPO / Dr.GRPO / DAPO 对齐算法演进、RLVR 数学/代码高并发沙箱验证，到 HybridEngine 训推一体混布、Rollout 长尾 Straggler 加速、秒级权重热同步、有界陈旧度异步 RL、防 Reward Hacking 治理与多阶段合成数据飞轮。
+          </p>
+          <span class="fc-cta">进入后训练与强化学习专题 →</span>
+        </div>
+        <div class="fc-topics">
+          <div class="mini-mod"><strong>00~01 · 架构演进与 SFT</strong>四层全景架构 · Base→RLVR 演进 · FFD Packing · 块对角与回复掩码</div>
+          <div class="mini-mod"><strong>02 · 对齐算法与 RLVR 沙箱</strong>PPO / GRPO / DPO 对比 · SymPy 验证 · gVisor/Firecracker 沙箱池</div>
+          <div class="mini-mod"><strong>03 · 训推一体与长尾加速</strong>分离 vs 共置 HybridEngine · Partial Rollout · 权重热同步 · 异步 RL</div>
+          <div class="mini-mod"><strong>04~06 · 治理、飞轮与选型</strong>PRM/ORM 与 Dr.GRPO/DAPO · 防刷分/熵坍缩 · 多阶段飞轮 · 排障 FAQ</div>
+        </div>
+      </a>
     </div>
 
     <div class="section-head">
       <h2 class="section-title">规划中专题</h2>
-      <span class="section-meta">全栈 7 大核心专题按统一图解规范持续扩展</span>
+      <span class="section-meta">其余 6 大核心专题按统一图解规范持续扩展</span>
     </div>
 
     <div class="roadmap-grid">
-      <article class="road-card">
-        <div class="road-top"><span class="road-num">专题 03</span><span class="pill p-plan">规划中</span></div>
-        <h3 class="road-title">后训练与强化学习（RLVR）</h3>
-        <p class="road-desc">SFT / RL Rollout 训推一体加速、Reward 验证工程与长思考对齐链路。</p>
-      </article>
       <article class="road-card">
         <div class="road-top"><span class="road-num">专题 04</span><span class="pill p-plan">规划中</span></div>
         <h3 class="road-title">Agent 系统与工具编排</h3>

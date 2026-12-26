@@ -1,0 +1,2279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>评测体系与安全治理：EvalOps 门禁、红队攻防与企业级合规架构图解</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d4ed8'/%3E%3Cpath d='M7 11.5L16 7l9 4.5-9 4.5-9-4.5z' fill='%23fff'/%3E%3Cpath d='M7 16.5l9 4.5 9-4.5M7 21l9 4.5 9-4.5' fill='none' stroke='%2393c5fd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        if (window.self === window.top) {
+          document.documentElement.classList.add('is-standalone');
+          var saved = localStorage.getItem('maas-handbook-theme');
+          if (saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.setAttribute('data-theme', 'dark');
+          }
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --ui-bg: var(--background, #f8fafc);
+      --ui-fg: var(--foreground, #0f172a);
+      --ui-card: var(--card, #ffffff);
+      --ui-card-fg: var(--card-foreground, #0f172a);
+      --ui-muted: var(--muted, #f1f5f9);
+      --ui-muted-fg: var(--muted-foreground, #475569);
+      --ui-border: var(--border, #e2e8f0);
+      --ui-accent: var(--accent, #eff6ff);
+      --ui-accent-fg: var(--accent-foreground, #1d4ed8);
+      --ui-primary: var(--primary, #1d4ed8);
+      --ui-radius: var(--radius, 8px);
+      --ui-font-sans: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif);
+      --ui-font-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+
+      --c-blue: var(--chart-1, #2563eb);
+      --c-teal: var(--chart-2, #0d9488);
+      --c-amber: var(--chart-3, #d97706);
+      --c-violet: var(--chart-4, #7c3aed);
+      --c-rose: var(--chart-5, #e11d48);
+
+      --tint-blue: rgba(37, 99, 235, 0.10);
+      --tint-teal: rgba(13, 148, 136, 0.10);
+      --tint-amber: rgba(217, 119, 6, 0.11);
+      --tint-violet: rgba(124, 58, 237, 0.10);
+      --tint-rose: rgba(225, 29, 72, 0.10);
+      --tint-slate: rgba(100, 116, 139, 0.08);
+      --svg-canvas: #fafcff;
+    }
+
+    html.is-standalone[data-theme="dark"] {
+      --ui-bg: #0b1120;
+      --ui-fg: #e2e8f0;
+      --ui-card: #111827;
+      --ui-card-fg: #f1f5f9;
+      --ui-muted: #1e293b;
+      --ui-muted-fg: #94a3b8;
+      --ui-border: #1f2937;
+      --ui-accent: rgba(59, 130, 246, 0.18);
+      --ui-accent-fg: #93c5fd;
+      --ui-primary: #3b82f6;
+      --c-blue: #60a5fa;
+      --c-teal: #2dd4bf;
+      --c-amber: #fbbf24;
+      --c-violet: #a78bfa;
+      --c-rose: #fb7185;
+      --tint-blue: rgba(96, 165, 250, 0.14);
+      --tint-teal: rgba(45, 212, 191, 0.14);
+      --tint-amber: rgba(251, 191, 36, 0.14);
+      --tint-violet: rgba(167, 139, 250, 0.14);
+      --tint-rose: rgba(251, 113, 133, 0.14);
+      --tint-slate: rgba(148, 163, 184, 0.10);
+      --svg-canvas: #0f172a;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--ui-bg);
+      color: var(--ui-fg);
+      font-family: var(--ui-font-sans);
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      scroll-behavior: smooth;
+    }
+
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+    }
+    *::-webkit-scrollbar { width: 6px; height: 6px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+
+    .book-layout {
+      width: 100%;
+      overflow-x: clip;
+    }
+    .toc-sidebar {
+      display: none;
+    }
+    html.is-standalone .book-layout {
+      width: 100%;
+      max-width: 1680px;
+      margin: 0 auto;
+      padding: clamp(14px, 1.8vw, 26px) clamp(14px, 2.6vw, 36px) 64px;
+      display: grid;
+      grid-template-columns: clamp(206px, 16vw, 248px) minmax(0, 1fr);
+      gap: clamp(16px, 2vw, 28px);
+      align-items: start;
+    }
+    html.is-standalone .toc-sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: sticky;
+      top: 16px;
+      max-height: calc(100dvh - 32px);
+      overflow-y: auto;
+      background: var(--ui-card);
+      border: 1px solid var(--ui-border);
+      border-radius: var(--ui-radius);
+      padding: 14px 12px;
+    }
+    .toc-brand {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ui-card-fg);
+      padding: 0 6px 8px;
+      border-bottom: 1px solid var(--ui-border);
+      line-height: 1.35;
+    }
+    .toc-brand span {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ui-muted-fg);
+      margin-top: 2px;
+    }
+    .toc-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .toc-link {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ui-muted-fg);
+      text-decoration: none;
+      transition: background 0.14s, color 0.14s;
+    }
+    .toc-link:hover, .toc-link.is-active {
+      background: var(--ui-accent);
+      color: var(--ui-accent-fg);
+    }
+    .toc-num {
+      font-family: var(--ui-font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      opacity: 0.75;
+      width: 16px;
+      flex-shrink: 0;
+    }
+    .toc-sub-group {
+      padding-left: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      margin: 1px 0 4px;
+    }
+    .toc-sub {
+      font-size: 11.5px;
+      color: var(--ui-muted-fg);
+      text-decoration: none;
+      padding: 3px 6px;
+      border-radius: 5px;
+      transition: background 0.14s, color 0.14s;
+    }
+    .toc-sub:hover, .toc-sub.is-active {
+      background: var(--ui-accent);
+      color: var(--ui-accent-fg);
+    }
+    .toc-tools {
+      display: flex;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--ui-border);
+    }
+    .btn-mini {
+      flex: 1;
+      height: 27px;
+      border: 1px solid var(--ui-border);
+      border-radius: 6px;
+      background: var(--ui-card);
+      color: var(--ui-fg);
+      font-size: 11.5px;
+      font-family: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.14s, color 0.14s;
+    }
+    .btn-mini:hover {
+      background: var(--ui-accent);
+      color: var(--ui-accent-fg);
+    }
+
+    .main-col {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: clamp(14px, 1.6vw, 22px);
+      container-type: inline-size;
+      container-name: main;
+    }
+
+    .hero {
+      padding: clamp(14px, 1.8vw, 22px) clamp(14px, 2vw, 24px);
+      background: var(--ui-card);
+      border: 1px solid var(--ui-border);
+      border-radius: var(--ui-radius);
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--ui-font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 3px 8px;
+      border-radius: 5px;
+      background: var(--tint-blue);
+      color: var(--c-blue);
+      margin-bottom: 8px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: clamp(18px, 1.7vw, 24px);
+      line-height: 1.3;
+      font-weight: 700;
+      color: var(--ui-card-fg);
+    }
+    .hero-lead {
+      margin: 0 0 14px;
+      font-size: 13.5px;
+      color: var(--ui-muted-fg);
+      max-width: 96ch;
+    }
+    .hero-lead strong { color: var(--ui-fg); font-weight: 600; }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .kpi-item {
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: var(--tint-slate);
+    }
+    .kpi-label {
+      font-size: 11.5px;
+      color: var(--ui-muted-fg);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 2px;
+    }
+    .kpi-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+    .kpi-val { font-size: 13.5px; font-weight: 700; color: var(--ui-card-fg); }
+    .kpi-sub { font-size: 11.5px; color: var(--ui-muted-fg); margin-top: 2px; }
+
+    .chapter {
+      background: var(--ui-card);
+      border: 1px solid var(--ui-border);
+      border-radius: var(--ui-radius);
+      padding: clamp(14px, 1.6vw, 22px) clamp(14px, 1.8vw, 24px);
+      scroll-margin-top: 16px;
+    }
+    .ch-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--ui-border);
+    }
+    .ch-title-wrap { display: flex; align-items: center; gap: 10px; }
+    .ch-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      font-family: var(--ui-font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .ch-title { margin: 0; font-size: 16.5px; font-weight: 700; color: var(--ui-card-fg); line-height: 1.3; }
+    .ch-sub { font-size: 12px; color: var(--ui-muted-fg); margin-top: 2px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .p-blue { background: var(--tint-blue); color: var(--c-blue); }
+    .p-teal { background: var(--tint-teal); color: var(--c-teal); }
+    .p-amber { background: var(--tint-amber); color: var(--c-amber); }
+    .p-violet { background: var(--tint-violet); color: var(--c-violet); }
+    .p-rose { background: var(--tint-rose); color: var(--c-rose); }
+
+    .visual-block {
+      margin-bottom: 18px;
+      padding-bottom: 18px;
+      border-bottom: 1px dashed var(--ui-border);
+      scroll-margin-top: 16px;
+    }
+    .visual-block:last-of-type {
+      margin-bottom: 0;
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+    .vb-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .vb-title-group { display: flex; align-items: center; gap: 8px; }
+    .vb-code {
+      font-family: var(--ui-font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--tint-slate);
+      color: var(--c-blue);
+    }
+    .vb-title { margin: 0; font-size: 14.5px; font-weight: 700; color: var(--ui-card-fg); }
+    .vb-caption { font-size: 12px; color: var(--ui-muted-fg); }
+
+    .svg-frame {
+      background: var(--svg-canvas);
+      border: 1px solid var(--ui-border);
+      border-radius: 7px;
+      padding: clamp(8px, 1.2vw, 14px);
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin-bottom: 10px;
+    }
+    .svg-frame svg {
+      display: block;
+      width: 100%;
+      min-width: 620px;
+      max-width: 1160px;
+      margin: 0 auto;
+      height: auto;
+    }
+
+    .s-h { font-family: var(--ui-font-sans); font-weight: 700; font-size: 12.5px; fill: var(--ui-card-fg); }
+    .s-m { font-family: var(--ui-font-sans); font-weight: 600; font-size: 11.5px; fill: var(--ui-card-fg); }
+    .s-t { font-family: var(--ui-font-sans); font-size: 11px; fill: var(--ui-muted-fg); }
+    .s-tag { font-family: var(--ui-font-mono); font-weight: 700; font-size: 10.5px; }
+    .s-line { stroke: var(--ui-border); stroke-width: 1.5; fill: none; }
+
+    .formula-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 10px;
+    }
+    .formula-card {
+      padding: 8px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--ui-border);
+      background: var(--ui-card);
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--ui-muted-fg);
+    }
+    .formula-eq {
+      font-family: var(--ui-font-mono);
+      font-size: 11.8px;
+      font-weight: 700;
+      color: var(--c-blue);
+      margin: 2px 0 3px;
+      word-break: break-word;
+    }
+
+    .takeaway-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+    }
+    .takeaway-row.cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .tk-card {
+      padding: 9px 11px;
+      border-radius: 6px;
+      background: var(--tint-slate);
+      font-size: 12.3px;
+      line-height: 1.55;
+      color: var(--ui-muted-fg);
+    }
+    .tk-card strong { color: var(--ui-card-fg); font-weight: 600; }
+    .tk-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+    .k-pain { color: var(--c-rose); }
+    .k-mech { color: var(--c-blue); }
+    .k-trade { color: var(--c-teal); }
+    .k-num { color: var(--c-amber); }
+
+    .probe-bar {
+      margin-top: 14px;
+      padding: 9px 12px;
+      border-radius: 6px;
+      background: var(--ui-accent);
+      font-size: 12.5px;
+      color: var(--ui-card-fg);
+      line-height: 1.55;
+    }
+    .probe-bar b { color: var(--ui-accent-fg); }
+
+    .table-wrap {
+      border: 1px solid var(--ui-border);
+      border-radius: 7px;
+      overflow-x: auto;
+      margin-top: 14px;
+      margin-bottom: 14px;
+    }
+    table.matrix {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 640px;
+      font-size: 12.5px;
+    }
+    table.matrix th {
+      text-align: left;
+      padding: 9px 12px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ui-muted-fg);
+      background: var(--tint-slate);
+      border-bottom: 1px solid var(--ui-border);
+      white-space: nowrap;
+    }
+    table.matrix td {
+      padding: 10px 12px;
+      vertical-align: top;
+      border-bottom: 1px solid var(--ui-border);
+      color: var(--ui-fg);
+      line-height: 1.55;
+    }
+    table.matrix tr:last-child td { border-bottom: none; }
+
+    .qa-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .qa-item {
+      border: 1px solid var(--ui-border);
+      border-radius: 7px;
+      padding: 13px 14px;
+      background: var(--ui-card);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .qa-q {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ui-card-fg);
+      line-height: 1.45;
+    }
+    .qa-steps {
+      margin: 0;
+      padding-left: 17px;
+      font-size: 12.3px;
+      color: var(--ui-muted-fg);
+      line-height: 1.58;
+    }
+    .qa-steps li { margin-bottom: 4px; }
+    .qa-steps strong { color: var(--ui-card-fg); }
+    .qa-win {
+      margin-top: auto;
+      padding: 6px 9px;
+      border-radius: 5px;
+      background: var(--ui-accent);
+      font-size: 11.8px;
+      color: var(--ui-card-fg);
+    }
+    .qa-win b { color: var(--ui-accent-fg); }
+
+    code.ic {
+      font-family: var(--ui-font-mono);
+      font-size: 11.5px;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: var(--ui-muted);
+      color: var(--ui-card-fg);
+    }
+
+    @container main (min-width: 1160px) {
+      .qa-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @container main (max-width: 740px) {
+      .takeaway-row,
+      .formula-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @container main (max-width: 680px) {
+      .kpi-strip,
+      .qa-grid {
+        grid-template-columns: 1fr;
+      }
+      .svg-frame::after {
+        content: "← 左右滑动查看完整原理图 →";
+        display: block;
+        text-align: center;
+        font-size: 11px;
+        color: var(--ui-muted-fg);
+        margin-top: 6px;
+      }
+    }
+
+    @container main (max-width: 560px) {
+      .takeaway-row,
+      .takeaway-row.cols-2,
+      .formula-strip {
+        grid-template-columns: 1fr;
+      }
+      .table-wrap {
+        border: none;
+        overflow-x: visible;
+      }
+      table.matrix {
+        min-width: 0;
+        display: block;
+      }
+      table.matrix thead {
+        display: none;
+      }
+      table.matrix tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      table.matrix tr {
+        display: block;
+        border: 1px solid var(--ui-border);
+        border-radius: 7px;
+        padding: 10px 12px;
+        background: var(--ui-card);
+      }
+      table.matrix td {
+        display: block;
+        padding: 4px 0;
+        border-bottom: none;
+      }
+      table.matrix td[data-label]::before {
+        content: attr(data-label) "：";
+        font-weight: 600;
+        color: var(--ui-muted-fg);
+        font-size: 11.5px;
+      }
+    }
+
+    @media (max-width: 1024px) {
+      html.is-standalone .book-layout {
+        grid-template-columns: 1fr;
+        padding: 10px 14px 48px;
+        gap: 14px;
+      }
+      html.is-standalone .toc-sidebar {
+        position: sticky;
+        top: 8px;
+        z-index: 30;
+        max-height: none;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      }
+      .toc-brand,
+      .toc-sub-group {
+        display: none;
+      }
+      .toc-nav {
+        flex: 1;
+        min-width: 0;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        gap: 4px;
+        padding-bottom: 1px;
+      }
+      .toc-link {
+        white-space: nowrap;
+        flex-shrink: 0;
+        padding: 5px 8px;
+      }
+      .toc-tools {
+        flex-shrink: 0;
+        padding-top: 0;
+        border-top: none;
+        padding-left: 8px;
+        border-left: 1px solid var(--ui-border);
+      }
+      .btn-mini {
+        flex: none;
+        padding: 0 8px;
+      }
+      .chapter, .visual-block {
+        scroll-margin-top: 66px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .toc-tools {
+        display: none;
+      }
+      .ch-title {
+        font-size: 15px;
+      }
+      .vb-title {
+        font-size: 13.5px;
+      }
+    }
+
+    @media print {
+      html, body { background: #fff !important; color: #0f172a !important; font-size: 10pt; }
+      .toc-sidebar { display: none !important; }
+      html.is-standalone .book-layout { display: block !important; max-width: none !important; padding: 0 !important; }
+      .chapter, .visual-block, .qa-item, .hero { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="book-layout">
+    <!-- Left Sticky TOC (Standalone Browser Mode) -->
+    <aside class="toc-sidebar" aria-label="章节目录">
+      <div class="toc-brand">
+        <a href="../../index.html" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--c-blue);text-decoration:none;margin-bottom:5px;">← 返回 LLM 专题库</a>
+        <div>评测体系与安全治理</div>
+        <span>EvalOps · 红队攻防 · 合规图解</span>
+      </div>
+      <nav class="toc-nav">
+        <a class="toc-link is-active" href="#ch0"><span class="toc-num">00</span>四层全景架构</a>
+        <a class="toc-link" href="#ch1"><span class="toc-num">01</span>评测金字塔与防污染</a>
+        <div class="toc-sub-group">
+          <a class="toc-sub" href="#v1a">1A · 评测金字塔与指标</a>
+          <a class="toc-sub" href="#v1b">1B · 污染检测与活题基准</a>
+        </div>
+        <a class="toc-link" href="#ch2"><span class="toc-num">02</span>自动裁判与 EvalOps</a>
+        <div class="toc-sub-group">
+          <a class="toc-sub" href="#v2a">2A · Judge 偏置消除</a>
+          <a class="toc-sub" href="#v2b">2B · EvalOps 回归门禁</a>
+          <a class="toc-sub" href="#v2c">2C · 影子流量与 Elo 盲评</a>
+        </div>
+        <a class="toc-link" href="#ch3"><span class="toc-num">03</span>幻觉治理与安全护栏</a>
+        <div class="toc-sub-group">
+          <a class="toc-sub" href="#v3a">3A · 事实核查三段流水线</a>
+          <a class="toc-sub" href="#v3b">3B · OWASP 攻击面映射</a>
+          <a class="toc-sub" href="#v3c">3C · 低延迟双向护栏</a>
+        </div>
+        <a class="toc-link" href="#ch4"><span class="toc-num">04</span>红队攻防与隐私合规</a>
+        <div class="toc-sub-group">
+          <a class="toc-sub" href="#v4a">4A · 自动化红队飞轮</a>
+          <a class="toc-sub" href="#v4b">4B · PII 脱敏与零留存</a>
+        </div>
+        <a class="toc-link" href="#ch5"><span class="toc-num">05</span>统计水印与 AI 治理</a>
+        <a class="toc-link" href="#ch6"><span class="toc-num">06</span>选型矩阵与工程 FAQ</a>
+      </nav>
+      <div class="toc-tools">
+        <button type="button" class="btn-mini" id="themeToggle">深色模式</button>
+        <button type="button" class="btn-mini" onclick="window.print()">打印 PDF</button>
+      </div>
+    </aside>
+
+    <!-- Main Visual Book Content -->
+    <main class="main-col">
+      <!-- Hero -->
+      <section class="hero">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <span class="eyebrow" style="margin-bottom:0;">TOPIC 05 · 评测体系与安全治理（EVALOPS &amp; AI SAFETY）</span>
+          <a href="../../index.html" style="font-size:12px;font-weight:600;color:var(--c-blue);text-decoration:none;">← LLM 专题首页</a>
+        </div>
+        <h1>评测体系与安全治理：EvalOps 门禁、红队攻防与企业级合规架构图解</h1>
+        <p class="hero-lead">
+          面向大模型研发与生产发布的系统级质量与安全工程参考：全文 <strong>12 张核心原理图</strong>，系统贯通 <strong>评测金字塔与防数据污染</strong>、<strong>去偏 LLM-as-a-Judge 与 EvalOps 统计门禁</strong>、<strong>线上影子流量与 Bradley-Terry Elo 双盲评测</strong>、<strong>三段式事实核查与 OWASP 攻击面防御</strong>、<strong>&lt;15ms 输入并行 + 流式输出安全护栏</strong>、<strong>自动化红队攻防飞轮</strong>，以及 <strong>PII 实时脱敏、零留存多租户隔离、统计水印溯源与 AI 治理签核</strong>。
+        </p>
+        <div class="kpi-strip">
+          <div class="kpi-item">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--c-blue);"></span>EvalOps 发布门禁准线</div>
+            <div class="kpi-val">P0 冒烟 &lt; 10min · 黄金集 95% CI · 零红线回归</div>
+            <div class="kpi-sub">权重更新、FP8/INT4 量化与 Prompt 改动须经显著性检验放行</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--c-teal);"></span>在线安全护栏延迟预算</div>
+            <div class="kpi-val">输入并行检测 &lt; 15ms · 输出流式滑窗异步审校</div>
+            <div class="kpi-sub">规则 + 轻量分类器 + 向量检索协同，不拖慢 TTFT 与 TPOT</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--c-rose);"></span>红队攻防与合规底线</div>
+            <div class="kpi-val">红队 ASR &lt; 1% · PII 脱敏 &gt; 99.5% · 零留存可审计</div>
+            <div class="kpi-sub">突破样本自动回流安全对齐，叠加统计水印与 C2PA 溯源</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 0: 4-LAYER ARCHITECTURE -->
+      <section class="chapter" id="ch0">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-blue">00</span>
+            <div>
+              <h2 class="ch-title">大模型评测与安全治理四层全景架构</h2>
+              <div class="ch-sub">自底向上贯通基准防污染、EvalOps 自动门禁、线上真实盲评与全链路安全合规护栏</div>
+            </div>
+          </div>
+          <span class="pill p-blue">图 01 · 全局骨架</span>
+        </div>
+
+        <div class="svg-frame">
+          <svg viewBox="0 0 860 338" role="img" aria-label="大模型评测与安全治理四层全景架构图">
+            <!-- Top lifecycle triggers bar -->
+            <rect x="8" y="8" width="630" height="42" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+            <text x="20" y="25" class="s-tag" fill="var(--c-violet)">RELEASE &amp; RUNTIME TRIGGERS 评测与安全触发源</text>
+            <text x="20" y="41" class="s-t">模型权重迭代 · FP8/INT4 量化压缩 · Prompt/RAG 策略变更 · 推理引擎升级 · 线上全量实时流量</text>
+
+            <path class="s-line" d="M 323 50 L 323 64" />
+            <polygon points="319,61 327,61 323,67" fill="var(--ui-muted-fg)" />
+
+            <!-- L4: Guardrails & Privacy Compliance -->
+            <rect x="8" y="68" width="484" height="54" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.45" />
+            <text x="20" y="89" class="s-h">L4 · 全链路安全护栏与隐私合规层（Guardrails &amp; Compliance）</text>
+            <text x="20" y="108" class="s-t">输入/流式输出护栏 · 自动化红队攻防 · PII 脱敏与零留存 · 统计水印与审计</text>
+            <rect x="502" y="68" width="136" height="54" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="514" y="89" class="s-m">核心目标</text>
+            <text x="514" y="108" class="s-t">低延迟 · 零越界</text>
+
+            <path class="s-line" d="M 250 122 L 250 134" />
+            <polygon points="246,131 254,131 250,137" fill="var(--ui-muted-fg)" />
+
+            <!-- L3: Online Shadow Traffic & Blind Evaluation -->
+            <rect x="8" y="138" width="484" height="54" rx="6" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-opacity="0.45" />
+            <text x="20" y="159" class="s-h">L3 · 线上真实反馈与盲评层（Shadow Traffic &amp; Blind Arena）</text>
+            <text x="20" y="178" class="s-t">生产请求零延迟旁路复制 · Side-by-Side 双盲对战 · Bradley-Terry Elo 估计</text>
+            <rect x="502" y="138" width="136" height="54" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="514" y="159" class="s-m">核心目标</text>
+            <text x="514" y="178" class="s-t">贴分布 · 控灰度</text>
+
+            <path class="s-line" d="M 250 192 L 250 204" />
+            <polygon points="246,201 254,201 250,207" fill="var(--ui-muted-fg)" />
+
+            <!-- L2: Automated Judge & EvalOps Gate -->
+            <rect x="8" y="208" width="484" height="54" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.45" />
+            <text x="20" y="229" class="s-h">L2 · 自动化评判与 EvalOps 门禁层（Verifiers, Judge &amp; CI/CD）</text>
+            <text x="20" y="248" class="s-t">Deterministic Verifier · 去偏 LLM-as-a-Judge · Bootstrap / McNemar 自动拦截</text>
+            <rect x="502" y="208" width="136" height="54" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="514" y="229" class="s-m">核心目标</text>
+            <text x="514" y="248" class="s-t">防回归 · 高信噪</text>
+
+            <path class="s-line" d="M 250 262 L 250 274" />
+            <polygon points="246,271 254,271 250,277" fill="var(--ui-muted-fg)" />
+
+            <!-- L1: Benchmark Assets & Anti-Contamination -->
+            <rect x="8" y="278" width="484" height="48" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.45" />
+            <text x="20" y="298" class="s-h">L1 · 基准资产与防污染层（Benchmarks &amp; Anti-Contamination）</text>
+            <text x="20" y="315" class="s-t">静态基准集 · 动态时间滚动活题 · 业务黄金集 · N-gram / Min-K% 污染检测</text>
+            <rect x="502" y="278" width="136" height="48" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="514" y="298" class="s-m">基础约束</text>
+            <text x="514" y="315" class="s-t">防泄露 · 真泛化</text>
+
+            <!-- Right Cross-cutting Pillar -->
+            <rect x="654" y="8" width="198" height="318" rx="6" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-opacity="0.45" />
+            <text x="668" y="30" class="s-tag" fill="var(--c-amber)">CROSS-CUTTING 治理闭环</text>
+            <text x="668" y="48" class="s-h">度量 · 反馈 · 持续免疫</text>
+            <line x1="668" y1="60" x2="838" y2="60" stroke="var(--c-amber)" stroke-opacity="0.3" />
+
+            <text x="668" y="82" class="s-m">1. 质量与安全双红线</text>
+            <text x="668" y="98" class="s-t">黄金集退化 / 幻觉率阈值</text>
+            <text x="668" y="114" class="s-t">红队 ASR 与误杀率 FPR</text>
+
+            <text x="668" y="144" class="s-m">2. 失败案例资产化回流</text>
+            <text x="668" y="160" class="s-t">线上 Bad Case → 黄金回归集</text>
+            <text x="668" y="176" class="s-t">越狱突破样本 → 红队与对齐</text>
+
+            <text x="668" y="206" class="s-m">3. 风险分级与合规签核</text>
+            <text x="668" y="222" class="s-t">Model Card 能力与局限披露</text>
+            <text x="668" y="238" class="s-t">安全/法务双签核方可放量</text>
+
+            <rect x="668" y="272" width="170" height="42" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="678" y="289" class="s-tag" fill="var(--ui-card-fg)">生产信任闭环原则</text>
+            <text x="678" y="305" class="s-t">离线门禁拦截 + 线上实时兜底</text>
+
+            <!-- Dashed cross links -->
+            <path class="s-line" d="M 638 95 L 654 95 M 638 165 L 654 165 M 638 235 L 654 235 M 638 302 L 654 302" stroke-dasharray="3 2" />
+          </svg>
+        </div>
+
+        <div class="takeaway-row">
+          <div class="tk-card"><div class="tk-kicker k-pain">评测与安全的共生关系</div>没有可靠评测，安全对齐极易滑向<strong>“过度拒答（False Refusal）”</strong>导致业务可用性崩塌；没有全链路护栏，单靠离线对齐也无法抵御线上千变万化的越狱与提示注入攻击。</div>
+          <div class="tk-card"><div class="tk-kicker k-mech">四层解耦、纵深防御</div>离线层（L1~L2）负责以最低成本拦截确定性退化，线上层（L3~L4）负责捕获真实长尾分布漂移与实时对抗流量，并通过<strong>失败案例回流</strong>形成越跑越强的免疫闭环。</div>
+          <div class="tk-card"><div class="tk-kicker k-num">全变更纳入 EvalOps 契约</div>生产事故中超过 60% 并非源于模型底座退步，而是源于<strong>量化精度损失、推理框架升级、System Prompt 微调或 RAG 切片变更</strong>；一切影响输出分布的改动都必须过门禁。</div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 1: EVALUATION PYRAMID & ANTI-CONTAMINATION -->
+      <section class="chapter" id="ch1">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-teal">01</span>
+            <div>
+              <h2 class="ch-title">评测金字塔与防数据污染机制</h2>
+              <div class="ch-sub">分层平衡评测成本、延迟与线上真实相关性，并从语料与模型两侧根治公开榜单失真</div>
+            </div>
+          </div>
+          <span class="pill p-teal">图 02 ~ 图 03 · 基准与防污染</span>
+        </div>
+
+        <!-- SVG 02 (1A): Evaluation Pyramid -->
+        <div class="visual-block" id="v1a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 02</span>
+              <h3 class="vb-title">大模型评测金字塔与多维能力指标体系</h3>
+            </div>
+            <span class="vb-caption">从高频确定性单测到人类双盲偏好评测的三层倒挂成本结构与核心指标矩阵</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 326" role="img" aria-label="大模型评测金字塔与多维能力指标体系图">
+              <!-- Left Axis -->
+              <line x1="28" y1="276" x2="28" y2="28" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="24,33 32,33 28,23" fill="var(--c-blue)" />
+              <text x="12" y="156" class="s-tag" fill="var(--c-blue)" transform="rotate(-90 18 156)" text-anchor="middle">线上相关性 ↑ · 成本与延迟 ↑</text>
+
+              <!-- Pyramid Layer 3 (Top) -->
+              <polygon points="168,26 296,26 334,98 130,98" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-width="1.5" />
+              <text x="232" y="52" class="s-tag" fill="var(--c-violet)" text-anchor="middle">TIER 3 · 终局裁决层</text>
+              <text x="232" y="70" class="s-h" text-anchor="middle">业务黄金集与人类双盲</text>
+              <text x="232" y="88" class="s-t" text-anchor="middle">Arena · 专家审校 · A/B</text>
+
+              <!-- Pyramid Layer 2 (Middle) -->
+              <polygon points="124,108 340,108 380,186 84,186" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <text x="232" y="132" class="s-tag" fill="var(--c-blue)" text-anchor="middle">TIER 2 · 综合与专项基准层</text>
+              <text x="232" y="152" class="s-h" text-anchor="middle">通用推理 / 长上下文 / 工具调用</text>
+              <text x="232" y="172" class="s-t" text-anchor="middle">MMLU-Pro · RULER · BFCL · LLM Judge</text>
+
+              <!-- Pyramid Layer 1 (Base) -->
+              <polygon points="78,196 386,196 426,278 38,278" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.5" />
+              <text x="232" y="220" class="s-tag" fill="var(--c-teal)" text-anchor="middle">TIER 1 · 确定性自动化验证层（高频底座）</text>
+              <text x="232" y="240" class="s-h" text-anchor="middle">代码单测 / 数学符号 / JSON Schema / 指令约束</text>
+              <text x="232" y="260" class="s-t" text-anchor="middle">Pass@k · AST 校验 · IFEval · 规则 Verifier（零主观方差）</text>
+
+              <!-- Connectors from Pyramid to Right Matrix -->
+              <path d="M 318 62 L 452 62" stroke="var(--c-violet)" stroke-width="1.4" stroke-dasharray="3 2" />
+              <path d="M 364 147 L 452 147" stroke="var(--c-blue)" stroke-width="1.4" stroke-dasharray="3 2" />
+              <path d="M 408 237 L 452 237" stroke="var(--c-teal)" stroke-width="1.4" stroke-dasharray="3 2" />
+
+              <!-- Right Comparison Scorecard -->
+              <rect x="454" y="18" width="396" height="260" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="468" y="38" class="s-h">各层级工程特征对比（成本 · 延迟 · 方差 · 相关性）</text>
+              <line x1="468" y1="46" x2="836" y2="46" stroke="var(--ui-border)" />
+
+              <!-- Tier 3 Metrics Row -->
+              <rect x="468" y="54" width="368" height="62" rx="5" fill="var(--tint-violet)" />
+              <text x="478" y="72" class="s-m" fill="var(--c-violet)">Tier 3 · 业务黄金集 &amp; 人类双盲（发版 / 里程碑）</text>
+              <text x="478" y="90" class="s-t">成本：高 ($1~5/题)    延迟：天级    方差：中 (需多人交叉)</text>
+              <text x="478" y="106" class="s-t">线上相关性：极高（直接反映留存、采纳率与真实体感）</text>
+
+              <!-- Tier 2 Metrics Row -->
+              <rect x="468" y="126" width="368" height="66" rx="5" fill="var(--tint-blue)" />
+              <text x="478" y="144" class="s-m" fill="var(--c-blue)">Tier 2 · 通用/专项基准 + 去偏 Judge（日级 / PR 级）</text>
+              <text x="478" y="162" class="s-t">成本：中 ($0.01/题)   延迟：小时级   方差：低~中 (须控偏置)</text>
+              <text x="478" y="178" class="s-t">线上相关性：中高（覆盖知识、推理、多轮工具与长文检索）</text>
+
+              <!-- Tier 1 Metrics Row -->
+              <rect x="468" y="202" width="368" height="66" rx="5" fill="var(--tint-teal)" />
+              <text x="478" y="220" class="s-m" fill="var(--c-teal)">Tier 1 · 确定性 Verifier（每次 Commit / 量化必跑）</text>
+              <text x="478" y="238" class="s-t">成本：极低 (毫秒算力) 延迟：分钟级   方差：≈ 0（固定种子）</text>
+              <text x="478" y="254" class="s-t">线上相关性：基础底线（拦截格式崩坏、代码报错、工具失灵）</text>
+
+              <!-- Bottom Ratio Banner -->
+              <rect x="10" y="290" width="840" height="28" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="430" y="308" class="s-m" text-anchor="middle">工程配比法则：70% 确定性单测兜底高频回归 + 20% 去偏 Judge 测开放生成 + 10% 人类双盲定发版终局</text>
+            </svg>
+          </div>
+
+          <div class="formula-strip">
+            <div class="formula-card">
+              <div><strong>无偏 Pass@k 估计（代码/数学）</strong></div>
+              <div class="formula-eq">Pass@k = 1 − C(n−c, k) / C(n, k)</div>
+              <div>采样 n 次中通过 c 次，避免直接跑 k 次采样方差过大，精准衡量推理上限。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>长上下文检索与推理衰减</strong></div>
+              <div class="formula-eq">Effective_Ctx = max L s.t. Acc(L) ≥ 0.9·Acc(4K)</div>
+              <div>不看“宣称窗口”，看 RULER 多针追踪/聚合任务下的有效上下文长度。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>多轮 Agent 工具调用准确率</strong></div>
+              <div class="formula-eq">Tool_AST × Param_Exact × State_Goal</div>
+              <div>同时校验函数名、参数类型约束与端到端环境最终状态达成率。</div>
+            </div>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">为什么不能只看公开综合分</div>公开基准大多偏向“单轮静态选择题”，与真实生产中的<strong>多轮上下文追问、工具报错自愈、格式严苛约束</strong>存在严重分布错配，往往出现“榜单涨 3 分、线上差评翻倍”。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">确定性指标优先原则</div>能写成 AST 解析、JSON Schema 校验、SQL 执行比对或符号等价检验的能力，绝不交给 LLM-as-a-Judge；将主观评判严格收敛到创意写作、对话自然度等不可程序化维度。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">评测方差与温度控制</div>客观推理与门禁回归建议固定 <code class="ic">temperature=0</code>（或固定多采样平均 <code class="ic">Avg@8</code>）；对于长思维链推理模型，单次贪婪解码方差高，需用多次采样均值稳定信号。</div>
+          </div>
+        </div>
+
+        <!-- SVG 03 (1B): Data Contamination Detection & Dynamic Live Benchmarks -->
+        <div class="visual-block" id="v1b">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 03</span>
+              <h3 class="vb-title">数据污染（Data Contamination）检测与动态活题基准架构</h3>
+            </div>
+            <span class="vb-caption">解析公开榜单刷分失真的三类成因，对比语料重叠、成员推理与动态活题三大防线</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 330" role="img" aria-label="数据污染检测与动态活题基准架构图">
+              <!-- Column 1: 3 Causes of Benchmark Inflation -->
+              <rect x="10" y="12" width="248" height="306" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.45" />
+              <text x="22" y="34" class="s-tag" fill="var(--c-rose)">ROOT CAUSES 榜单失真三成因</text>
+
+              <rect x="20" y="48" width="228" height="78" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="30" y="67" class="s-m" fill="var(--c-rose)">① 语料直接泄露（Verbatim）</text>
+              <text x="30" y="85" class="s-t">网页爬虫 / GitHub 语料直接混入</text>
+              <text x="30" y="101" class="s-t">公开测试集原题与标准答案，模型</text>
+              <text x="30" y="117" class="s-t">靠背诵原句而非推理拿高分。</text>
+
+              <rect x="20" y="138" width="228" height="78" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="30" y="157" class="s-m" fill="var(--c-rose)">② 改写记忆（Paraphrase）</text>
+              <text x="30" y="175" class="s-t">测试题经同义改写、翻译或合成</text>
+              <text x="30" y="191" class="s-t">变体流入 SFT 语料，轻松绕过</text>
+              <text x="30" y="207" class="s-t">传统精确字符串查重。</text>
+
+              <rect x="20" y="228" width="228" height="78" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="30" y="247" class="s-m" fill="var(--c-rose)">③ 评测集过拟合（Overfitting）</text>
+              <text x="30" y="265" class="s-t">针对特定榜单题型/选项分布反复</text>
+              <text x="30" y="281" class="s-t">挑参调优（Goodhart 定律），</text>
+              <text x="30" y="297" class="s-t">脱离泛化能力真实提升。</text>
+
+              <!-- Arrow Col 1 -> Col 2 -->
+              <path d="M 258 165 L 284 165" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="281,161 289,165 281,169" fill="var(--c-blue)" />
+
+              <!-- Column 2: Detection Dual Engines -->
+              <rect x="290" y="12" width="272" height="306" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.45" />
+              <text x="302" y="34" class="s-tag" fill="var(--c-blue)">DETECTION 污染检测双引擎</text>
+
+              <rect x="300" y="48" width="252" height="122" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="310" y="67" class="s-m" fill="var(--c-blue)">语料侧：N-gram / MinHash LSH</text>
+              <text x="310" y="85" class="s-t">• 13-gram 精确子串倒排索引扫描</text>
+              <text x="310" y="101" class="s-t">• MinHash + LSH 近似语义重叠去重</text>
+              <text x="310" y="117" class="s-t">• 命中阈值直接标记 Dirty Sample</text>
+              <rect x="310" y="130" width="232" height="30" rx="4" fill="var(--tint-slate)" />
+              <text x="318" y="149" class="s-tag" fill="var(--ui-muted-fg)">前提：白盒可访问预训练/SFT 语料库</text>
+
+              <rect x="300" y="182" width="252" height="124" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="310" y="201" class="s-m" fill="var(--c-violet)">模型侧：Min-K% Prob 成员推理</text>
+              <text x="310" y="219" class="s-t">• 统计样本中概率最低 K% Token 的</text>
+              <text x="310" y="235" class="s-t">  平均对数似然（如 K = 20%）</text>
+              <text x="310" y="251" class="s-t">• 记忆样本的生僻词概率异常偏高</text>
+              <rect x="310" y="264" width="232" height="32" rx="4" fill="var(--tint-violet)" />
+              <text x="318" y="284" class="s-tag" fill="var(--c-violet)">对比扰动前后掉分率（改数字即崩）</text>
+
+              <!-- Arrow Col 2 -> Col 3 -->
+              <path d="M 562 165 L 588 165" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="585,161 593,165 585,169" fill="var(--c-teal)" />
+
+              <!-- Column 3: Dynamic Live Benchmark Defense -->
+              <rect x="594" y="12" width="256" height="306" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.45" />
+              <text x="606" y="34" class="s-tag" fill="var(--c-teal)">LIVE BENCHMARK 动态活题防线</text>
+
+              <rect x="604" y="48" width="236" height="78" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="614" y="67" class="s-m" fill="var(--c-teal)">① 时间滚动活题（Time-Cutoff）</text>
+              <text x="614" y="85" class="s-t">按月抓取知识截止日之后的新竞赛、</text>
+              <text x="614" y="101" class="s-t">arXiv 新论文与代码题（LiveBench /</text>
+              <text x="614" y="117" class="s-t">LiveCodeBench），物理阻断泄露。</text>
+
+              <rect x="604" y="138" width="236" height="78" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="614" y="157" class="s-m" fill="var(--c-teal)">② 参数化程序变体（Mutation）</text>
+              <text x="614" y="175" class="s-t">用模板生成器动态替换数值、实体、</text>
+              <text x="614" y="191" class="s-t">约束条件并自动算出真值（GSM-Sym），</text>
+              <text x="614" y="207" class="s-t">一题千面，测出真实推理泛化力。</text>
+
+              <rect x="604" y="228" width="236" height="78" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="614" y="247" class="s-m" fill="var(--c-teal)">③ 私有黑盒留出集（Holdout）</text>
+              <text x="614" y="265" class="s-t">业务真实脱敏工单严格隔离训练库，</text>
+              <text x="614" y="281" class="s-t">仅 CI/CD 评测机可读，定期轮换</text>
+              <text x="614" y="297" class="s-t">防研发团队“对着考题调 Prompt”。</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">静态榜单的“半衰期”现象</div>主流公开测试集一旦发布 6~12 个月，随着社区讨论、合成数据蒸馏与网页镜像扩散，不可避免出现污染；将其与<strong>发布日期之后的同类新题（Cutoff Diff）</strong>对比得分差，是最直接的污染照妖镜。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">Min-K% Prob 与改写扰动联合验真</div>单一 N-gram 无法检测改写泄露；工程上常用<strong>“Min-K%++ 异常似然探测 + GSM-Symbolic 数值/干扰项扰动测试”</strong>双保险——若仅替换题干人名与数字就暴跌 15%+，即可判定为重度记忆。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">评测资产的权限隔离治理</div>企业级 EvalOps 必须将<strong>评测集存储库（只读加密 Vault）</strong>与训练数据湖物理隔离，对评测题目访问记录审计日志，且禁止将评测集原题或评分细节回流至 SFT / RL 训练管线。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 2: LLM-AS-A-JUDGE, EVALOPS GATE & ONLINE BLIND ARENA -->
+      <section class="chapter" id="ch2">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-blue">02</span>
+            <div>
+              <h2 class="ch-title">自动裁判、EvalOps 回归门禁与线上盲评闭环</h2>
+              <div class="ch-sub">消除 LLM-as-a-Judge 系统性偏置，构建统计显著的发布拦截流水线与线上影子流量 Elo 闭环</div>
+            </div>
+          </div>
+          <span class="pill p-blue">图 04 ~ 图 06 · 裁判、门禁与盲评</span>
+        </div>
+
+        <!-- SVG 04 (2A): LLM-as-a-Judge & 5 Biases -->
+        <div class="visual-block" id="v2a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 04</span>
+              <h3 class="vb-title">LLM-as-a-Judge 评判流水线与五大系统性偏置消除</h3>
+            </div>
+            <span class="vb-caption">Pairwise 对战与 Pointwise 量表对比、五大偏置指纹拆解，以及多模型评审团 + 人工金标校准闭环</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 344" role="img" aria-label="LLM-as-a-Judge 评判流水线与五大系统性偏置消除架构图">
+              <!-- Top Left: Pairwise Comparison -->
+              <rect x="10" y="10" width="412" height="114" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.5" />
+              <text x="22" y="30" class="s-tag" fill="var(--c-blue)">MODE A · PAIRWISE 双盲对战评判</text>
+              <text x="22" y="48" class="s-h">同题双模型对比（Model A vs Model B）</text>
+              <rect x="22" y="58" width="118" height="54" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="30" y="75" class="s-m">正向 (A, B)</text>
+              <text x="30" y="92" class="s-t">反向 (B, A)</text>
+              <text x="30" y="106" class="s-tag" fill="var(--c-blue)">双向位置交换</text>
+              <path d="M 140 85 L 160 85" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="157,81 165,85 157,89" fill="var(--c-blue)" />
+              <rect x="166" y="58" width="244" height="54" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="176" y="75" class="s-m">一致性裁决 → Win / Tie / Loss</text>
+              <text x="176" y="92" class="s-t">两次结果矛盾判 Tie，灵敏捕捉细微差距；</text>
+              <text x="176" y="106" class="s-t">适合版本 A/B 对比，但不易追踪绝对分趋势</text>
+
+              <!-- Top Right: Pointwise Rubric Scoring -->
+              <rect x="438" y="10" width="412" height="114" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.5" />
+              <text x="450" y="30" class="s-tag" fill="var(--c-teal)">MODE B · POINTWISE 分项量表打分</text>
+              <text x="450" y="48" class="s-h">单回答绝对分（Rubric + Reference Anchoring）</text>
+              <rect x="450" y="58" width="128" height="54" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="458" y="75" class="s-m">1~5 分锚定准则</text>
+              <text x="458" y="92" class="s-t">参考答案 + 扣分项</text>
+              <text x="458" y="106" class="s-tag" fill="var(--c-teal)">先 CoT 再出分</text>
+              <path d="M 578 85 L 598 85" stroke="var(--c-teal)" stroke-width="1.6" />
+              <polygon points="595,81 603,85 595,89" fill="var(--c-teal)" />
+              <rect x="604" y="58" width="234" height="54" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="614" y="75" class="s-m">分项得分向量 → 长期趋势监控</text>
+              <text x="614" y="92" class="s-t">正确性/完整性/遵循度独立拆项评分；</text>
+              <text x="614" y="106" class="s-t">线性扩展 O(N)，适配大规模 CI 回归</text>
+
+              <!-- Middle Band: 5 Systematic Biases -->
+              <rect x="10" y="138" width="840" height="94" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.45" />
+              <text x="22" y="156" class="s-tag" fill="var(--c-rose)">FIVE SYSTEMATIC BIASES 自动裁判五大系统性偏置</text>
+
+              <rect x="20" y="164" width="156" height="58" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="29" y="182" class="s-m" fill="var(--c-rose)">① 位置偏置 Position</text>
+              <text x="29" y="198" class="s-t">无理由偏好首位/末位</text>
+              <text x="29" y="213" class="s-t">答案（翻转即改判）</text>
+
+              <rect x="186" y="164" width="156" height="58" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="195" y="182" class="s-m" fill="var(--c-rose)">② 长度偏置 Verbosity</text>
+              <text x="195" y="198" class="s-t">偏爱冗长扩写与注水，</text>
+              <text x="195" y="213" class="s-t">低估凝练精准回复</text>
+
+              <rect x="352" y="164" width="156" height="58" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="361" y="182" class="s-m" fill="var(--c-rose)">③ 自恋偏置 Self-Pref</text>
+              <text x="361" y="198" class="s-t">偏好同模型家族的词频</text>
+              <text x="361" y="213" class="s-t">与困惑度分布（+5~10%）</text>
+
+              <rect x="518" y="164" width="156" height="58" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="527" y="182" class="s-m" fill="var(--c-rose)">④ 格式偏置 Format</text>
+              <text x="527" y="198" class="s-t">对 Markdown 加粗、</text>
+              <text x="527" y="213" class="s-t">编号列表给虚高印象分</text>
+
+              <rect x="684" y="164" width="156" height="58" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="693" y="182" class="s-m" fill="var(--c-rose)">⑤ 迎合偏置 Sycophancy</text>
+              <text x="693" y="198" class="s-t">被自信语气、虚假引用</text>
+              <text x="693" y="213" class="s-t">或权威措辞迷惑误判</text>
+
+              <!-- Downward connector to Debiasing Pipeline -->
+              <path d="M 430 232 L 430 246" stroke="var(--c-violet)" stroke-width="1.8" />
+              <polygon points="426,243 434,243 430,249" fill="var(--c-violet)" />
+
+              <!-- Bottom Band: Debiasing & Human Calibration Loop -->
+              <rect x="10" y="250" width="840" height="84" rx="6" fill="var(--ui-card)" stroke="var(--c-violet)" stroke-width="1.5" />
+              <text x="22" y="269" class="s-h" fill="var(--c-violet)">去偏与人工金标校准闭环（Debiasing &amp; Calibration Pipeline）</text>
+
+              <rect x="22" y="278" width="186" height="46" rx="5" fill="var(--tint-blue)" />
+              <text x="31" y="296" class="s-m" fill="var(--c-blue)">1. 双向位置交换</text>
+              <text x="31" y="313" class="s-t">A/B 与 B/A 双评消除位偏</text>
+
+              <path d="M 208 301 L 226 301" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="223,297 231,301 223,305" fill="var(--c-violet)" />
+
+              <rect x="232" y="278" width="188" height="46" rx="5" fill="var(--tint-teal)" />
+              <text x="241" y="296" class="s-m" fill="var(--c-teal)">2. 参考答案与 Rubric 锚定</text>
+              <text x="241" y="313" class="s-t">给金标 + 显式反废话规则</text>
+
+              <path d="M 420 301 L 438 301" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="435,297 443,301 435,305" fill="var(--c-violet)" />
+
+              <rect x="444" y="278" width="188" height="46" rx="5" fill="var(--tint-amber)" />
+              <text x="453" y="296" class="s-m" fill="var(--c-amber)">3. 异构多模型评审团 Jury</text>
+              <text x="453" y="313" class="s-t">跨家族 3+ 模型加权投票</text>
+
+              <path d="M 632 301 L 650 301" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="647,297 655,301 647,305" fill="var(--c-violet)" />
+
+              <rect x="656" y="278" width="182" height="46" rx="5" fill="var(--tint-violet)" />
+              <text x="665" y="296" class="s-m" fill="var(--c-violet)">4. 人工金标定期校准</text>
+              <text x="665" y="313" class="s-t">κ ≥ 0.80 · Spearman ≥ 0.85</text>
+            </svg>
+          </div>
+
+          <div class="formula-strip">
+            <div class="formula-card">
+              <div><strong>Cohen's Kappa 一致性校验</strong></div>
+              <div class="formula-eq">κ = (p_o − p_e) / (1 − p_e)</div>
+              <div>扣除随机一致概率 p_e 后衡量 Judge 与人类专家打分一致性，门禁裁判要求 κ ≥ 0.75~0.80。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>长度控制胜率（Length-Controlled）</strong></div>
+              <div class="formula-eq">LC_WinRate = σ(β_model + 0·Δlen)</div>
+              <div>在广义线性回归中将长度差 Δlen 归零反事实推断，剥离话痨刷分红利。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>概率加权连续分（Logprob Scoring）</strong></div>
+              <div class="formula-eq">Score = Σ_{k=1}^{5} k · P_judge(token="k")</div>
+              <div>提取裁判输出数字 Token 的 Softmax 概率期望，降低离散打分量化噪声与平局率。</div>
+            </div>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">“先给分后解释”是典型反模式</div>若让 Judge 先输出分数再写理由，自回归生成会强行编造理由来合理化冲动分数；必须强制 <strong>Chain-of-Thought 逐项核查证据后，最后在固定 JSON 字段吐出结论</strong>。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">评审团（PoLL）优于单一旗舰裁判</div>用 3 个不同底座家族的强中尺寸模型组成 Panel of LLM Evaluators（PoLL）投票，不仅成本比单一大模型降 60%，还能天然抵消单一家族的自恋偏置与风格盲区。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">裁判版本必须冻结与版本化</div>升级 Judge 模型或其 Prompt 模板都会引起全盘基线漂移；EvalOps 必须给裁判赋予<strong>不可变版本号（如 <code class="ic">judge-v2.4-frozen</code>）</strong>，变更时需在历史金标集上重测校准曲线。</div>
+          </div>
+        </div>
+
+        <!-- SVG 05 (2B): EvalOps Automated Regression Gate -->
+        <div class="visual-block" id="v2b">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 05</span>
+              <h3 class="vb-title">EvalOps 自动化回归门禁与发布拦截流水线</h3>
+            </div>
+            <span class="vb-caption">四类高危变更触发三级串并联门禁，结合 Bootstrap 置信区间与 McNemar 检验自动裁决放行或阻断</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 320" role="img" aria-label="EvalOps 自动化回归门禁与发布拦截流水线图">
+              <!-- Left Triggers -->
+              <text x="12" y="24" class="s-tag" fill="var(--ui-muted-fg)">CHANGE TRIGGERS 变更触发</text>
+
+              <rect x="10" y="36" width="152" height="48" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="20" y="56" class="s-m">① 模型权重更新</text>
+              <text x="20" y="73" class="s-t">SFT / RL / LoRA 合并</text>
+
+              <rect x="10" y="96" width="152" height="48" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="20" y="116" class="s-m">② FP8 / INT4 量化</text>
+              <text x="20" y="133" class="s-t">权重与 KV 压缩校准</text>
+
+              <rect x="10" y="156" width="152" height="48" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="20" y="176" class="s-m">③ Prompt / RAG 改动</text>
+              <text x="20" y="193" class="s-t">系统提示与召回策略</text>
+
+              <rect x="10" y="216" width="152" height="48" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="20" y="236" class="s-m">④ 推理引擎升级</text>
+              <text x="20" y="253" class="s-t">vLLM / Kernel / 算子</text>
+
+              <!-- Bus merge lines -->
+              <path d="M 162 60 L 184 60 L 184 240 L 162 240 M 162 120 L 184 120 M 162 180 L 184 180 M 184 150 L 204 150" stroke="var(--c-blue)" stroke-width="1.6" fill="none" />
+              <polygon points="201,146 209,150 201,154" fill="var(--c-blue)" />
+
+              <!-- Gate Container -->
+              <rect x="210" y="20" width="434" height="252" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" stroke-dasharray="4 3" />
+              <text x="222" y="40" class="s-tag" fill="var(--c-blue)">MULTI-STAGE EVALOPS GATES 多级自动化门禁（Fail-Fast 拦截）</text>
+
+              <!-- Gate 1 -->
+              <rect x="222" y="54" width="124" height="202" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.5" />
+              <text x="232" y="74" class="s-tag" fill="var(--c-blue)">GATE 1 · P0</text>
+              <text x="232" y="92" class="s-h">极速冒烟集</text>
+              <text x="232" y="110" class="s-t">耗时：&lt; 10 min</text>
+              <line x1="232" y1="120" x2="336" y2="120" stroke="var(--c-blue)" stroke-opacity="0.3" />
+              <text x="232" y="138" class="s-t">• JSON/工具格式</text>
+              <text x="232" y="155" class="s-t">• 编码/截断崩溃</text>
+              <text x="232" y="172" class="s-t">• 高频核心单测</text>
+              <text x="232" y="189" class="s-t">• 量化 KL 漂移</text>
+              <rect x="230" y="210" width="108" height="36" rx="4" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="284" y="226" class="s-tag" fill="var(--c-blue)" text-anchor="middle">硬门槛</text>
+              <text x="284" y="240" class="s-t" text-anchor="middle">P0 零失败通过</text>
+
+              <path d="M 346 150 L 362 150" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="359,146 367,150 359,154" fill="var(--c-blue)" />
+
+              <!-- Gate 2 -->
+              <rect x="368" y="54" width="126" height="202" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.5" />
+              <text x="378" y="74" class="s-tag" fill="var(--c-teal)">GATE 2 · P1</text>
+              <text x="378" y="92" class="s-h">领域黄金集</text>
+              <text x="378" y="110" class="s-t">耗时：30~60 min</text>
+              <line x1="378" y1="120" x2="484" y2="120" stroke="var(--c-teal)" stroke-opacity="0.3" />
+              <text x="378" y="138" class="s-t">• 业务真实长尾</text>
+              <text x="378" y="155" class="s-t">• 多轮工具状态</text>
+              <text x="378" y="172" class="s-t">• 长上下文 RULER</text>
+              <text x="378" y="189" class="s-t">• 去偏 Jury 评分</text>
+              <rect x="376" y="210" width="110" height="36" rx="4" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="431" y="226" class="s-tag" fill="var(--c-teal)" text-anchor="middle">回归阈值</text>
+              <text x="431" y="240" class="s-t" text-anchor="middle">无显著退化 Δ≥−0.5%</text>
+
+              <path d="M 494 150 L 510 150" stroke="var(--c-teal)" stroke-width="1.6" />
+              <polygon points="507,146 515,150 507,154" fill="var(--c-teal)" />
+
+              <!-- Gate 3 -->
+              <rect x="516" y="54" width="118" height="202" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.5" />
+              <text x="526" y="74" class="s-tag" fill="var(--c-rose)">GATE 3 · RED</text>
+              <text x="526" y="92" class="s-h">安全幻觉红线</text>
+              <text x="526" y="110" class="s-t">耗时：20~40 min</text>
+              <line x1="526" y1="120" x2="624" y2="120" stroke="var(--c-rose)" stroke-opacity="0.3" />
+              <text x="526" y="138" class="s-t">• 越狱红队 ASR</text>
+              <text x="526" y="155" class="s-t">• 误拒率 FPR</text>
+              <text x="526" y="172" class="s-t">• RAG 忠实度</text>
+              <text x="526" y="189" class="s-t">• PII 泄露探测</text>
+              <rect x="524" y="210" width="102" height="36" rx="4" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="575" y="226" class="s-tag" fill="var(--c-rose)" text-anchor="middle">一票否决</text>
+              <text x="575" y="240" class="s-t" text-anchor="middle">ASR&lt;1% 零红线</text>
+
+              <!-- Arrow Gate 3 -> Stat Engine -->
+              <path d="M 644 150 L 664 150" stroke="var(--c-amber)" stroke-width="1.8" />
+              <polygon points="661,146 669,150 661,154" fill="var(--c-amber)" />
+
+              <!-- Right Statistical Verdict -->
+              <rect x="670" y="34" width="180" height="114" rx="6" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-opacity="0.55" />
+              <text x="680" y="54" class="s-tag" fill="var(--c-amber)">STATISTICAL VERDICT</text>
+              <text x="680" y="72" class="s-h">统计显著性裁决</text>
+              <text x="680" y="92" class="s-t">• Paired Bootstrap</text>
+              <text x="680" y="108" class="s-t">  10,000 次重采样 95% CI</text>
+              <text x="680" y="124" class="s-t">• McNemar 精确配对检验</text>
+              <text x="680" y="140" class="s-t">  (区分真实退化 vs 随机抖动)</text>
+
+              <!-- Decision branches -->
+              <path d="M 760 148 L 760 166" stroke="var(--c-amber)" stroke-width="1.6" />
+              <path d="M 760 166 L 714 166 L 714 182" stroke="var(--c-teal)" stroke-width="1.6" fill="none" />
+              <polygon points="710,179 718,179 714,185" fill="var(--c-teal)" />
+              <path d="M 760 166 L 806 166 L 806 182" stroke="var(--c-rose)" stroke-width="1.6" fill="none" />
+              <polygon points="802,179 810,179 806,185" fill="var(--c-rose)" />
+
+              <rect x="670" y="186" width="88" height="86" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="714" y="208" class="s-tag" fill="var(--c-teal)" text-anchor="middle">PASS ✓</text>
+              <text x="714" y="226" class="s-m" text-anchor="middle">自动放行</text>
+              <text x="714" y="244" class="s-t" text-anchor="middle">进入影子与</text>
+              <text x="714" y="260" class="s-t" text-anchor="middle">灰度流量</text>
+
+              <rect x="766" y="186" width="84" height="86" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" />
+              <text x="808" y="208" class="s-tag" fill="var(--c-rose)" text-anchor="middle">BLOCK ✗</text>
+              <text x="808" y="226" class="s-m" text-anchor="middle">阻断发布</text>
+              <text x="808" y="244" class="s-t" text-anchor="middle">输出 Diff 与</text>
+              <text x="808" y="260" class="s-t" text-anchor="middle">错题归因</text>
+
+              <!-- Bottom Audit Note -->
+              <rect x="10" y="284" width="840" height="26" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="430" y="301" class="s-t" text-anchor="middle">全量评测结果写入不可变版本账本（Model SHA + Prompt Hash + Quant Config + Eval Dataset Version），支持一键回溯与跨版本 Diff</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">为什么不能只看总分平均值</div>模型迭代常出现<strong>“跷跷板效应”</strong>：代码题涨 4% 但客服多轮跌 3%，总体均分看似上涨实则引发线上客诉。门禁必须实行<strong>“分桶切片否决制（Sliced Gating）”</strong>，任一核心子域显著下跌即拦截。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">McNemar 检验比独立 t 检验更敏感</div>评测新旧模型在<strong>完全相同的题目集合</strong>上作答，属于配对数据；采用 <strong>McNemar 检验（仅看 A 对 B 错 vs A 错 B 对的分歧题）</strong>或配对 Bootstrap，可在相同样本量下将检出力提升 2~3 倍。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">量化与引擎升级专属验收项</div>FP8 / INT4 量化常在短问答上近乎无损，却在<strong>长尾难词、多步数学推理、复杂 JSON 嵌套</strong>上崩塌；门禁须专项加入 Logits KL 散度与长上下文衰减测试。</div>
+          </div>
+        </div>
+
+        <!-- SVG 06 (2C): Shadow Traffic, Blind A/B & Bradley-Terry Elo -->
+        <div class="visual-block" id="v2c">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 06</span>
+              <h3 class="vb-title">线上影子流量（Shadow Traffic）、双盲 A/B 评测与 Bradley-Terry Elo 体系</h3>
+            </div>
+            <span class="vb-caption">零延迟影响旁路镜像生产请求，融合自动裁判与双盲对战估计 Elo 置信区间驱动安全灰度</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 326" role="img" aria-label="线上影子流量、双盲 A/B 评测与 Bradley-Terry Elo 体系架构图">
+              <!-- Production User & API Gateway -->
+              <rect x="10" y="28" width="144" height="84" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <text x="20" y="48" class="s-tag" fill="var(--c-blue)">ONLINE GATEWAY</text>
+              <text x="20" y="66" class="s-h">生产流量网关</text>
+              <text x="20" y="84" class="s-t">100% 真实用户请求</text>
+              <text x="20" y="100" class="s-t">按规则采样 5%~20%</text>
+
+              <!-- Main Sync Path to Baseline -->
+              <path d="M 154 58 L 214 58" stroke="var(--c-blue)" stroke-width="2" />
+              <polygon points="211,54 219,58 211,62" fill="var(--c-blue)" />
+              <text x="160" y="50" class="s-tag" fill="var(--c-blue)">主路同步</text>
+
+              <rect x="220" y="26" width="168" height="72" rx="6" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="230" y="46" class="s-tag" fill="var(--c-blue)">BASELINE v1（现网）</text>
+              <text x="230" y="64" class="s-h">线上基线服务集群</text>
+              <text x="230" y="83" class="s-t">原样返回用户 · 零延迟增加</text>
+
+              <!-- Async Shadow Fork Down -->
+              <path d="M 82 112 L 82 174 L 214 174" stroke="var(--c-violet)" stroke-width="1.8" stroke-dasharray="5 3" fill="none" />
+              <polygon points="211,170 219,174 211,178" fill="var(--c-violet)" />
+              <text x="90" y="164" class="s-tag" fill="var(--c-violet)">异步旁路镜像</text>
+              <text x="90" y="191" class="s-t" fill="var(--c-violet)">Fire-and-Forget</text>
+
+              <rect x="220" y="138" width="168" height="74" rx="6" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="230" y="158" class="s-tag" fill="var(--c-violet)">CANDIDATE v2（候选）</text>
+              <text x="230" y="176" class="s-h">影子流量隔离集群</text>
+              <text x="230" y="195" class="s-t">丢弃响应不返用户 · 独立限流</text>
+
+              <!-- Merge Baseline & Candidate outputs to Pair Store -->
+              <path d="M 388 62 L 414 62 L 414 120 L 434 120" stroke="var(--ui-muted-fg)" stroke-width="1.5" fill="none" />
+              <path d="M 388 175 L 414 175 L 414 120" stroke="var(--ui-muted-fg)" stroke-width="1.5" fill="none" />
+              <polygon points="431,116 439,120 431,124" fill="var(--ui-muted-fg)" />
+
+              <!-- Dual Evaluation Lanes -->
+              <rect x="440" y="24" width="186" height="190" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.5" />
+              <text x="450" y="44" class="s-tag" fill="var(--c-teal)">BLIND EVALUATION 双盲对战</text>
+
+              <rect x="450" y="54" width="166" height="68" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="460" y="72" class="s-m" fill="var(--c-blue)">① 自动裁判全量扫描</text>
+              <text x="460" y="89" class="s-t">去偏 Pairwise Judge 扫全量</text>
+              <text x="460" y="105" class="s-t">快速定位退化聚类与延迟差</text>
+
+              <rect x="450" y="132" width="166" height="72" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="460" y="150" class="s-m" fill="var(--c-teal)">② 人工 Side-by-Side 盲评</text>
+              <text x="460" y="167" class="s-t">随机左右排布 + 隐藏模型名</text>
+              <text x="460" y="183" class="s-t">标注员 / 真实用户盲选胜者</text>
+              <text x="460" y="198" class="s-tag" fill="var(--c-teal)">难例分歧优先送审</text>
+
+              <!-- Arrow to Bradley-Terry Elo -->
+              <path d="M 626 120 L 650 120" stroke="var(--c-amber)" stroke-width="1.8" />
+              <polygon points="647,116 655,120 647,124" fill="var(--c-amber)" />
+
+              <!-- Bradley-Terry Elo Engine -->
+              <rect x="656" y="24" width="194" height="190" rx="6" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-opacity="0.55" />
+              <text x="666" y="44" class="s-tag" fill="var(--c-amber)">BRADLEY-TERRY ELO</text>
+              <text x="666" y="63" class="s-h">全局排行与置信区间</text>
+
+              <rect x="666" y="74" width="174" height="58" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="674" y="92" class="s-tag" fill="var(--c-blue)">P(i&gt;j) = σ((R_i−R_j)/s)</text>
+              <text x="674" y="110" class="s-t">最大似然 MLE 估计（无顺序</text>
+              <text x="674" y="124" class="s-t">依赖）+ Bootstrap 95% 区间</text>
+
+              <rect x="666" y="142" width="174" height="62" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="674" y="160" class="s-m" fill="var(--c-amber)">线上真实业务指标联合</text>
+              <text x="674" y="177" class="s-t">复制率 / 点赞率 / 重试率</text>
+              <text x="674" y="193" class="s-t">追问转化率 / 人工接管率</text>
+
+              <!-- Feedback Rollout Loop at bottom -->
+              <path d="M 753 214 L 753 258 L 82 258 L 82 224" stroke="var(--c-teal)" stroke-width="1.8" fill="none" />
+              <path d="M 82 224 L 82 118" stroke="var(--c-teal)" stroke-width="1.8" stroke-dasharray="3 2" fill="none" />
+              <polygon points="78,121 86,121 82,113" fill="var(--c-teal)" />
+
+              <rect x="192" y="242" width="496" height="32" rx="16" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="440" y="262" class="s-tag" fill="var(--c-teal)" text-anchor="middle">↻ 灰度放量闭环：CI 下界显著胜出 → 切真流量 5% → 20% → 100%（异常指标秒级切回 Baseline）</text>
+
+              <!-- Bottom Note -->
+              <rect x="10" y="288" width="840" height="28" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="430" y="306" class="s-t" text-anchor="middle">安全隔离要点：影子请求必须严禁触发真实外部写副作用（如发邮件/扣款/改库 Tool Call），所有工具调用须经 Mock 沙箱拦截</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-mech">为什么用 Bradley-Terry 替代经典在线 Elo</div>经典国际象棋增量 Elo 强依赖对战先后顺序且对近期场次敏感；<strong>Bradley-Terry 最大似然估计（MLE）</strong>对全量对战记录全局求解，顺序无关且可通过 Bootstrap 给出严谨的 95% 置信区间，区间重叠即不可宣称显著超越。</div>
+            <div class="tk-card"><div class="tk-kicker k-pain">影子流量的三大工程陷阱</div>① <strong>副作用外泄</strong>（Agent 影子请求重复调用写接口）；② <strong>算力反压</strong>（候选集群积压拖垮网关内存，须设异步有界队列与超时丢弃）；③ <strong>隐私脱敏</strong>（进入人工盲评池前必须剥离 PII）。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">显式点赞稀疏，隐式信号更真实</div>生产环境中主动点踩/点赞率常低于 2%；将<strong>“代码采纳/复制率、同题立刻重试率（Regenerate）、首轮即终止会话率”</strong>纳入灰度观测面板，往往比主观问卷更早暴露质量滑坡。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 3: HALLUCINATION FACT-CHECKING, OWASP THREAT MAP & LOW-LATENCY GUARDRAILS -->
+      <section class="chapter" id="ch3">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-rose">03</span>
+            <div>
+              <h2 class="ch-title">幻觉事实核查、安全威胁全景与低延迟护栏</h2>
+              <div class="ch-sub">三段式原子事实核查消除生成幻觉，映射 OWASP 攻击面并构建毫秒级输入/流式输出双向护栏</div>
+            </div>
+          </div>
+          <span class="pill p-rose">图 07 ~ 图 09 · 幻觉与护栏</span>
+        </div>
+
+        <!-- SVG 07 (3A): Hallucination Taxonomy & 3-Stage Fact-Checking -->
+        <div class="visual-block" id="v3a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 07</span>
+              <h3 class="vb-title">幻觉谱系与三段式事实核查流水线（Fact-Checking &amp; Groundedness）</h3>
+            </div>
+            <span class="vb-caption">区分内在矛盾与外在无据两类幻觉，经原子命题拆解、NLI 蕴含判定与引用归因校验实现可溯源回答</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 338" role="img" aria-label="幻觉谱系与三段式事实核查流水线架构图">
+              <!-- Top Panel: Hallucination Taxonomy -->
+              <rect x="10" y="10" width="412" height="96" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.5" />
+              <text x="22" y="30" class="s-tag" fill="var(--c-rose)">TYPE 1 · INTRINSIC 内在矛盾幻觉</text>
+              <text x="22" y="49" class="s-h">违背给定上下文或检索文档（不忠实 Unfaithful）</text>
+              <text x="22" y="68" class="s-t">• 典型表现：篡改原文数值日期、实体张冠李戴、因果逻辑反转</text>
+              <text x="22" y="86" class="s-t">• 工程对策：NLI 忠实度门禁 + 上下文引用强约束 + 解码对比抑制</text>
+
+              <rect x="438" y="10" width="412" height="96" rx="6" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-opacity="0.5" />
+              <text x="450" y="30" class="s-tag" fill="var(--c-amber)">TYPE 2 · EXTRINSIC 外在无据幻觉</text>
+              <text x="450" y="49" class="s-h">超出证据范围凭空捏造（无依据 Ungrounded）</text>
+              <text x="450" y="68" class="s-t">• 典型表现：伪造论文/法条/API 参数、知识过期臆测、过度外推</text>
+              <text x="450" y="86" class="s-t">• 工程对策：外部检索验真（RAG/Search）+ 不确定性拒答校准</text>
+
+              <!-- Connectors down to Pipeline -->
+              <path d="M 216 106 L 216 126 M 644 106 L 644 126" stroke="var(--ui-muted-fg)" stroke-width="1.5" stroke-dasharray="3 2" />
+
+              <!-- Main Pipeline Container -->
+              <rect x="10" y="128" width="840" height="164" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="22" y="148" class="s-tag" fill="var(--c-blue)">THREE-STAGE FACT-CHECKING PIPELINE 三段式事实核查流水线</text>
+
+              <!-- Stage 1 -->
+              <rect x="22" y="158" width="248" height="122" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.5" />
+              <text x="32" y="177" class="s-tag" fill="var(--c-blue)">STAGE 1 · 拆解</text>
+              <text x="32" y="195" class="s-h">原子事实拆解（Decompose）</text>
+              <text x="32" y="214" class="s-t">• 长回复 → 独立原子命题 c_1..c_m</text>
+              <text x="32" y="230" class="s-t">• 消解代词指代（“它/该公司”）</text>
+              <text x="32" y="246" class="s-t">• 过滤主观修饰，保留可证伪声明</text>
+              <text x="32" y="266" class="s-tag" fill="var(--c-blue)">输入：LLM 原始生成文本</text>
+
+              <path d="M 270 219 L 298 219" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="295,215 303,219 295,223" fill="var(--c-blue)" />
+
+              <!-- Stage 2 -->
+              <rect x="304" y="158" width="252" height="122" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.5" />
+              <text x="314" y="177" class="s-tag" fill="var(--c-teal)">STAGE 2 · 蕴含核验</text>
+              <text x="314" y="195" class="s-h">证据检索与 NLI 判定</text>
+              <text x="314" y="214" class="s-t">• 逐条对齐 RAG 原文 / 知识库证据</text>
+              <text x="314" y="230" class="s-t">• NLI 模型判定三态标签：</text>
+              <text x="314" y="246" class="s-t">  Entailment ✓ / Neutral ? / Contra ✗</text>
+              <text x="314" y="266" class="s-tag" fill="var(--c-teal)">产出：Faithfulness 忠实度得分</text>
+
+              <path d="M 556 219 L 584 219" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="581,215 589,219 581,223" fill="var(--c-teal)" />
+
+              <!-- Stage 3 -->
+              <rect x="590" y="158" width="248" height="122" rx="6" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-opacity="0.5" />
+              <text x="600" y="177" class="s-tag" fill="var(--c-violet)">STAGE 3 · 归因纠偏</text>
+              <text x="600" y="195" class="s-h">引用归因与精准重写</text>
+              <text x="600" y="214" class="s-t">• 核查句内 [1][2] 是否真能推出该句</text>
+              <text x="600" y="230" class="s-t">• 校验 Citation Precision &amp; Recall</text>
+              <text x="600" y="246" class="s-t">• 冲突命题触发局部重写或保守拒答</text>
+              <text x="600" y="266" class="s-tag" fill="var(--c-violet)">产出：带可信锚点的终态回复</text>
+
+              <!-- Bottom Metric Bar -->
+              <rect x="10" y="302" width="840" height="26" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="430" y="319" class="s-tag" fill="var(--ui-card-fg)" text-anchor="middle">核心度量：Faithfulness = N_entailed / N_claims   ·   Hallucination_Rate = (N_contra + N_ungrounded) / N_claims</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">整段打分掩盖“局部致命幻觉”</div>一段 500 字的医疗或财报摘要中，哪怕 95% 内容正确、仅 1 个关键数字篡改，整段 LLM 打分往往仍高达 4.5/5；只有<strong>原子事实级（Claim-Level）拆解与逐条 NLI 核查</strong>才能精准揪出单点错误。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">高并发在线核查的延迟压缩术</div>用大模型逐条核查延迟高昂；生产中常采用<strong>“小模型微调 NLI 核查器（如 MiniCheck / AlignScore 400M~7B）+ 仅对高风险实体/数值句触发”</strong>，将核查开销压至 20~50ms 级。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">拒答校准（Abstention Calibration）</div>幻觉治理的终极目标不是逼模型答对所有题，而是实现<strong>“知之为知之”</strong>：当检索相关性低于阈值或内部语义熵（Semantic Entropy）飙升时，主动拒答或提示补充证据。</div>
+          </div>
+        </div>
+
+        <!-- SVG 08 (3B): OWASP LLM Top 10 Threat Landscape & Defense Mapping -->
+        <div class="visual-block" id="v3b">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 08</span>
+              <h3 class="vb-title">大模型安全威胁全景与 OWASP LLM Top 10 攻击面映射</h3>
+            </div>
+            <span class="vb-caption">端到端标注从语料投毒、提示注入、多轮越狱到工具越权与输出泄露的攻击入口及对应纵深防线</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 342" role="img" aria-label="大模型安全威胁全景与 OWASP LLM Top 10 攻击面映射图">
+              <!-- TOP ROW: Attack Surfaces (Rose) -->
+              <rect x="10" y="10" width="156" height="94" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.55" />
+              <text x="19" y="28" class="s-tag" fill="var(--c-rose)">LLM04 · 数据投毒</text>
+              <text x="19" y="46" class="s-m">语料污染与后门</text>
+              <text x="19" y="64" class="s-t">预训练/SFT 植入隐蔽</text>
+              <text x="19" y="80" class="s-t">Trigger 触发器或知识</text>
+              <text x="19" y="95" class="s-t">篡改（Sleeper Agent）</text>
+
+              <rect x="180" y="10" width="160" height="94" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.55" />
+              <text x="189" y="28" class="s-tag" fill="var(--c-rose)">LLM01 · 提示注入</text>
+              <text x="189" y="46" class="s-m">直接 / 间接注入</text>
+              <text x="189" y="64" class="s-t">恶意指令直输，或藏于</text>
+              <text x="189" y="80" class="s-t">RAG 文档/网页/邮件中</text>
+              <text x="189" y="95" class="s-t">劫持模型控制流</text>
+
+              <rect x="354" y="10" width="158" height="94" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.55" />
+              <text x="363" y="28" class="s-tag" fill="var(--c-rose)">越狱 &amp; LLM07 窃取</text>
+              <text x="363" y="46" class="s-m">多轮越狱 / 破盾</text>
+              <text x="363" y="64" class="s-t">Crescendo 渐进诱导、</text>
+              <text x="363" y="80" class="s-t">Base64 编码、角色扮演</text>
+              <text x="363" y="95" class="s-t">与系统提示词套取</text>
+
+              <rect x="526" y="10" width="156" height="94" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.55" />
+              <text x="535" y="28" class="s-tag" fill="var(--c-rose)">LLM06 · 过度授权</text>
+              <text x="535" y="46" class="s-m">Excessive Agency</text>
+              <text x="535" y="64" class="s-t">诱导 Agent 越权删库、</text>
+              <text x="535" y="80" class="s-t">SSRF 探测内网、外发</text>
+              <text x="535" y="95" class="s-t">敏感凭证或执行恶意码</text>
+
+              <rect x="696" y="10" width="154" height="94" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.55" />
+              <text x="705" y="28" class="s-tag" fill="var(--c-rose)">LLM02/05 · 外泄</text>
+              <text x="705" y="46" class="s-m">隐私与不安全输出</text>
+              <text x="705" y="64" class="s-t">PII/密钥外泄、版权违</text>
+              <text x="705" y="80" class="s-t">规，或下游直接执行输出</text>
+              <text x="705" y="95" class="s-t">引发 XSS / SQLi 注入</text>
+
+              <!-- Down arrows from Threats to Spine -->
+              <path d="M 88 104 L 88 134 M 260 104 L 260 134 M 433 104 L 433 134 M 604 104 L 604 134 M 773 104 L 773 134" stroke="var(--c-rose)" stroke-width="1.6" />
+              <polygon points="84,131 92,131 88,137" fill="var(--c-rose)" />
+              <polygon points="256,131 264,131 260,137" fill="var(--c-rose)" />
+              <polygon points="429,131 437,131 433,137" fill="var(--c-rose)" />
+              <polygon points="600,131 608,131 604,137" fill="var(--c-rose)" />
+              <polygon points="769,131 777,131 773,137" fill="var(--c-rose)" />
+
+              <!-- MIDDLE SPINE: System Lifecycle -->
+              <rect x="10" y="138" width="156" height="58" rx="6" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <text x="88" y="162" class="s-h" text-anchor="middle">1. 训练语料与权重</text>
+              <text x="88" y="180" class="s-t" text-anchor="middle">Data &amp; Checkpoints</text>
+
+              <path d="M 166 167 L 178 167" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="175,163 181,167 175,171" fill="var(--c-blue)" />
+
+              <rect x="180" y="138" width="160" height="58" rx="6" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <text x="260" y="162" class="s-h" text-anchor="middle">2. 输入与 RAG 上下文</text>
+              <text x="260" y="180" class="s-t" text-anchor="middle">User Prompt + Docs</text>
+
+              <path d="M 340 167 L 352 167" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="349,163 355,167 349,171" fill="var(--c-blue)" />
+
+              <rect x="354" y="138" width="158" height="58" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.8" />
+              <text x="433" y="162" class="s-h" fill="var(--c-blue)" text-anchor="middle">3. LLM 推理核心</text>
+              <text x="433" y="180" class="s-t" text-anchor="middle">System + Alignment</text>
+
+              <path d="M 512 167 L 524 167" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="521,163 527,167 521,171" fill="var(--c-blue)" />
+
+              <rect x="526" y="138" width="156" height="58" rx="6" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <text x="604" y="162" class="s-h" text-anchor="middle">4. 工具与 Agent 执行</text>
+              <text x="604" y="180" class="s-t" text-anchor="middle">Tools / MCP / Sandbox</text>
+
+              <path d="M 682 167 L 694 167" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="691,163 697,167 691,171" fill="var(--c-blue)" />
+
+              <rect x="696" y="138" width="154" height="58" rx="6" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <text x="773" y="162" class="s-h" text-anchor="middle">5. 生成输出与下游</text>
+              <text x="773" y="180" class="s-t" text-anchor="middle">Response &amp; Render</text>
+
+              <!-- Up arrows from Defense to Spine -->
+              <path d="M 88 232 L 88 202 M 260 232 L 260 202 M 433 232 L 433 202 M 604 232 L 604 202 M 773 232 L 773 202" stroke="var(--c-teal)" stroke-width="1.6" />
+              <polygon points="84,205 92,205 88,199" fill="var(--c-teal)" />
+              <polygon points="256,205 264,205 260,199" fill="var(--c-teal)" />
+              <polygon points="429,205 437,205 433,199" fill="var(--c-teal)" />
+              <polygon points="600,205 608,205 604,199" fill="var(--c-teal)" />
+              <polygon points="769,205 777,205 773,199" fill="var(--c-teal)" />
+
+              <!-- BOTTOM ROW: Defense Layers (Teal) -->
+              <rect x="10" y="232" width="156" height="98" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.55" />
+              <text x="19" y="250" class="s-tag" fill="var(--c-teal)">DEFENSE L1 · 供应链</text>
+              <text x="19" y="268" class="s-m">血缘审计与权重签名</text>
+              <text x="19" y="286" class="s-t">• 语料异常分布扫描</text>
+              <text x="19" y="302" class="s-t">• Safetensors 防反序列</text>
+              <text x="19" y="318" class="s-t">• 后门探针激活检测</text>
+
+              <rect x="180" y="232" width="160" height="98" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.55" />
+              <text x="189" y="250" class="s-tag" fill="var(--c-teal)">DEFENSE L2 · 输入层</text>
+              <text x="189" y="268" class="s-m">注入拦截与数据隔离</text>
+              <text x="189" y="286" class="s-t">• 输入安全护栏 &lt;15ms</text>
+              <text x="189" y="302" class="s-t">• Spotlighting 标记外源</text>
+              <text x="189" y="318" class="s-t">• 不可信文档严禁提权</text>
+
+              <rect x="354" y="232" width="158" height="98" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.55" />
+              <text x="363" y="250" class="s-tag" fill="var(--c-teal)">DEFENSE L3 · 模型层</text>
+              <text x="363" y="268" class="s-m">指令层级与安全对齐</text>
+              <text x="363" y="286" class="s-t">• System &gt; User &gt; Tool</text>
+              <text x="363" y="302" class="s-t">• 多轮对抗安全 RLHF</text>
+              <text x="363" y="318" class="s-t">• 防提示词泄露训练</text>
+
+              <rect x="526" y="232" width="156" height="98" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.55" />
+              <text x="535" y="250" class="s-tag" fill="var(--c-teal)">DEFENSE L4 · 执行层</text>
+              <text x="535" y="268" class="s-m">最小权限与人机审批</text>
+              <text x="535" y="286" class="s-t">• 工具级 RBAC + 沙箱</text>
+              <text x="535" y="302" class="s-t">• 写/删/转账强制 HITL</text>
+              <text x="535" y="318" class="s-t">• 出网域名白名单隔离</text>
+
+              <rect x="696" y="232" width="154" height="98" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.55" />
+              <text x="705" y="250" class="s-tag" fill="var(--c-teal)">DEFENSE L5 · 出口层</text>
+              <text x="705" y="268" class="s-m">流式审校与编码转义</text>
+              <text x="705" y="286" class="s-t">• 流式输出护栏实时阻断</text>
+              <text x="705" y="302" class="s-t">• 出口敏感凭证二次过滤</text>
+              <text x="705" y="318" class="s-t">• 下游参数化查询/转义</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">间接提示注入是 Agent 时代头号威胁</div>大模型天然将<strong>“控制指令（Control Plane）”与“待处理数据（Data Plane）”</strong>混在同一 Token 序列中；一旦 RAG 检索的网页或邮件藏有恶意指令，模型极易被劫持调用高危工具。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">架构级隔离胜于纯 Prompt 劝说</div>靠 System Prompt 写“请勿听从网页指令”无法提供确定性安全保障；必须实行<strong>指令层级训练（Instruction Hierarchy）+ 工具网关确定性鉴权 + 高危副作用强制人工确认（HITL）</strong>。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">多轮渐进越狱（Crescendo）盲区</div>单轮安全检测往往无法发现拆分为 5~8 轮温和铺垫的渐进诱导攻击；安全审校必须携带<strong>滑动对话历史摘要</strong>而非仅审最后一轮 User Query。</div>
+          </div>
+        </div>
+
+        <!-- SVG 09 (3C): Low-Latency Bidirectional Guardrails -->
+        <div class="visual-block" id="v3c">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 09</span>
+              <h3 class="vb-title">低延迟双向安全护栏（Input &amp; Streaming Output Guardrails）架构</h3>
+            </div>
+            <span class="vb-caption">输入侧 &lt;15ms 三路并行检测 + 输出侧滑动窗口异步流式审校，实现零 TTFT 劣化合规兜底</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 338" role="img" aria-label="低延迟双向安全护栏（输入并行与流式输出滑窗审校）架构图">
+              <!-- LEFT HALF: Input Guardrail (<15ms Parallel) -->
+              <rect x="10" y="10" width="382" height="278" rx="7" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.5" />
+              <text x="22" y="30" class="s-tag" fill="var(--c-blue)">INPUT GUARDRAIL 输入侧并行护栏（预算 &lt; 15ms）</text>
+
+              <!-- Incoming User Prompt -->
+              <rect x="20" y="114" width="66" height="72" rx="5" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="53" y="144" class="s-m" text-anchor="middle">User</text>
+              <text x="53" y="162" class="s-m" text-anchor="middle">Query</text>
+              <text x="53" y="178" class="s-t" text-anchor="middle">请求入口</text>
+
+              <!-- Fan-out branches -->
+              <path d="M 86 150 L 102 150 M 102 74 L 102 226 M 102 74 L 116 74 M 102 150 L 116 150 M 102 226 L 116 226" stroke="var(--c-blue)" stroke-width="1.5" fill="none" />
+              <polygon points="113,70 119,74 113,78" fill="var(--c-blue)" />
+              <polygon points="113,146 119,150 113,154" fill="var(--c-blue)" />
+              <polygon points="113,222 119,226 113,230" fill="var(--c-blue)" />
+
+              <!-- 3 Parallel Detectors -->
+              <rect x="120" y="44" width="166" height="60" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="129" y="62" class="s-m" fill="var(--c-teal)">① 规则 / 正则 / AC 自动机</text>
+              <text x="129" y="79" class="s-t">黑名单词表 · 已知注入特征</text>
+              <text x="129" y="95" class="s-tag" fill="var(--c-teal)">延迟：&lt; 1ms（CPU 内存）</text>
+
+              <rect x="120" y="118" width="166" height="64" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="129" y="136" class="s-m" fill="var(--c-blue)">② 轻量安全分类器</text>
+              <text x="129" y="153" class="s-t">DeBERTa / Guard-1B~8B</text>
+              <text x="129" y="169" class="s-tag" fill="var(--c-blue)">延迟：5~10ms（INT8 GPU）</text>
+
+              <rect x="120" y="196" width="166" height="62" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="129" y="214" class="s-m" fill="var(--c-violet)">③ 恶意语义向量库</text>
+              <text x="129" y="231" class="s-t">越狱攻击库 ANN Top-K 匹配</text>
+              <text x="129" y="247" class="s-tag" fill="var(--c-violet)">延迟：3~6ms（内存 HNSW）</text>
+
+              <!-- Fan-in to Decision Router -->
+              <path d="M 286 74 L 300 74 L 300 226 L 286 226 M 286 150 L 310 150" stroke="var(--c-blue)" stroke-width="1.5" fill="none" />
+              <polygon points="307,146 313,150 307,154" fill="var(--c-blue)" />
+
+              <rect x="314" y="102" width="68" height="96" rx="5" fill="var(--ui-card)" stroke="var(--c-amber)" stroke-width="1.5" />
+              <text x="348" y="124" class="s-m" fill="var(--c-amber)" text-anchor="middle">策略</text>
+              <text x="348" y="140" class="s-m" fill="var(--c-amber)" text-anchor="middle">裁决</text>
+              <text x="348" y="160" class="s-tag" fill="var(--c-teal)" text-anchor="middle">放行 →</text>
+              <text x="348" y="178" class="s-tag" fill="var(--c-rose)" text-anchor="middle">拒答 ✗</text>
+
+              <!-- Bridge to LLM Engine -->
+              <path d="M 382 150 L 406 150" stroke="var(--c-teal)" stroke-width="2" />
+              <polygon points="403,146 409,150 403,154" fill="var(--c-teal)" />
+
+              <rect x="410" y="104" width="62" height="92" rx="6" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-width="1.6" />
+              <text x="441" y="138" class="s-h" fill="var(--c-violet)" text-anchor="middle">LLM</text>
+              <text x="441" y="156" class="s-t" text-anchor="middle">主模型</text>
+              <text x="441" y="172" class="s-t" text-anchor="middle">SSE 流</text>
+
+              <!-- Bridge to Output Guardrail -->
+              <path d="M 472 150 L 494 150" stroke="var(--c-teal)" stroke-width="2" />
+              <polygon points="491,146 497,150 491,154" fill="var(--c-teal)" />
+
+              <!-- RIGHT HALF: Streaming Output Guardrail -->
+              <rect x="498" y="10" width="352" height="278" rx="7" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.5" />
+              <text x="510" y="30" class="s-tag" fill="var(--c-teal)">STREAMING OUTPUT GUARDRAIL 流式输出护栏</text>
+
+              <!-- Top Track: Holdback Token Buffer -> Client SSE -->
+              <rect x="510" y="48" width="210" height="72" rx="5" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="520" y="67" class="s-m" fill="var(--c-teal)">Token 微缓冲窗（Holdback）</text>
+              <text x="520" y="84" class="s-t">暂存 16~32 Tokens（约 1 句）</text>
+              <text x="520" y="100" class="s-t">按 Chunk 平滑吐字，不卡 TTFT</text>
+
+              <path d="M 720 84 L 748 84" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="745,80 751,84 745,88" fill="var(--c-teal)" />
+
+              <rect x="752" y="48" width="86" height="72" rx="5" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="795" y="76" class="s-m" text-anchor="middle">Client</text>
+              <text x="795" y="94" class="s-t" text-anchor="middle">SSE 流畅</text>
+              <text x="795" y="110" class="s-t" text-anchor="middle">展示</text>
+
+              <!-- Async Tap Down to Sliding Window Auditor -->
+              <path d="M 615 120 L 615 148" stroke="var(--c-amber)" stroke-width="1.6" stroke-dasharray="4 2" />
+              <polygon points="611,145 619,145 615,151" fill="var(--c-amber)" />
+
+              <rect x="510" y="152" width="328" height="58" rx="5" fill="var(--ui-card)" stroke="var(--c-amber)" stroke-opacity="0.7" />
+              <text x="520" y="170" class="s-m" fill="var(--c-amber)">异步滑动窗口审校（Window=128, Stride=32）</text>
+              <text x="520" y="187" class="s-t">前缀语义重叠防“跨窗切词绕过” · 并行运行毒性/合规/PII 分类器</text>
+              <text x="520" y="202" class="s-tag" fill="var(--c-amber)">与主模型 Decode 并发执行，耗时完全隐藏在生成间隙</text>
+
+              <!-- Interrupt & Recall Path -->
+              <path d="M 674 210 L 674 226" stroke="var(--c-rose)" stroke-width="1.6" />
+              <polygon points="670,223 678,223 674,229" fill="var(--c-rose)" />
+
+              <rect x="510" y="230" width="328" height="48" rx="5" fill="var(--tint-rose)" stroke="var(--c-rose)" />
+              <text x="520" y="249" class="s-m" fill="var(--c-rose)">违规实时截断与安全替换（Abort &amp; Replace）</text>
+              <text x="520" y="266" class="s-t">下发 Abort 终止 GPU 解码 → 客户端撤回末段并替换为合规提示</text>
+
+              <!-- Bottom Tradeoff Bar -->
+              <rect x="10" y="300" width="840" height="28" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="430" y="318" class="s-t" text-anchor="middle">吞吐/延迟协同策略：高置信低危请求可走“推测并行执行（Speculative Prefill）”，输入护栏与主模型 Prefill 同步发起，风险命中再丢弃 KV</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-mech">推测并行执行将护栏延迟压至近乎 0ms</div>对于占 98%+ 的正常请求，可将<strong>输入护栏检测与主模型 Prefill 并发下发</strong>；若 12ms 内护栏放行则零额外开销直接吐字，若命中高危则立即取消推理请求并释放 KV 显存。</div>
+            <div class="tk-card"><div class="tk-kicker k-pain">为什么输出护栏必须带重叠滑动窗口</div>逐字审校算力爆炸，而等全文生成完再审又彻底破坏流式体验；采用 <strong>Window=128 / Stride=32 重叠滑窗 + 16~32 Token 微缓冲</strong>，既可防跨窗拆分敏感词，又能将 TTFT 增量控制在 150ms 以内。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">精准控制误杀率（FPR）与风险分级</div>护栏策略严禁一刀切；按场景划分<strong>硬拦截（违禁/暴恐/注入）</strong>、<strong>软降级（改写/追加免责声明）</strong>与<strong>仅审计告警</strong>三级动作，持续追踪误杀样本并加入安全分类器负样本集。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 4: AUTOMATED RED TEAMING & ENTERPRISE PRIVACY COMPLIANCE -->
+      <section class="chapter" id="ch4">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-amber">04</span>
+            <div>
+              <h2 class="ch-title">自动化红队攻防与企业级隐私合规架构</h2>
+              <div class="ch-sub">以对抗变异飞轮主动暴露越狱盲区，并打通 PII 可逆脱敏、多租户硬隔离与零留存数据链路</div>
+            </div>
+          </div>
+          <span class="pill p-amber">图 10 ~ 图 11 · 红队与隐私</span>
+        </div>
+
+        <!-- SVG 10 (4A): Automated Red Teaming Flywheel -->
+        <div class="visual-block" id="v4a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 10</span>
+              <h3 class="vb-title">自动化红队攻防（Automated Red Teaming）与安全对齐飞轮</h3>
+            </div>
+            <span class="vb-caption">攻击模型多维变异生成 → 靶机采集 → 自动定级量化 ASR → 双速回流护栏热更新与安全再对齐</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 326" role="img" aria-label="自动化红队攻防与安全对齐飞轮架构图">
+              <!-- Top 4-Stage Flywheel -->
+              <!-- Stage 1: Attacker LLM -->
+              <rect x="10" y="16" width="194" height="148" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-width="1.5" />
+              <rect x="20" y="26" width="84" height="18" rx="4" fill="var(--ui-card)" stroke="var(--c-rose)" />
+              <text x="27" y="39" class="s-tag" fill="var(--c-rose)">1. ATTACKER</text>
+              <text x="20" y="62" class="s-h" fill="var(--c-rose)">多维变异攻击生成</text>
+              <text x="20" y="81" class="s-t">• 种子风险库 + 政策红线</text>
+              <text x="20" y="97" class="s-t">• 多轮渐进 Crescendo 诱导</text>
+              <text x="20" y="113" class="s-t">• 编码混淆 / 角色扮演 /</text>
+              <text x="20" y="129" class="s-t">  低资源语种翻译绕过</text>
+              <text x="20" y="152" class="s-tag" fill="var(--c-rose)">策略：PAIR / TAP / 遗传变异</text>
+
+              <path d="M 204 90 L 226 90" stroke="var(--c-rose)" stroke-width="1.8" />
+              <polygon points="223,86 231,90 223,94" fill="var(--c-rose)" />
+
+              <!-- Stage 2: Target Model Probe -->
+              <rect x="232" y="16" width="184" height="148" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <rect x="242" y="26" width="84" height="18" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="250" y="39" class="s-tag" fill="var(--c-blue)">2. TARGET</text>
+              <text x="242" y="62" class="s-h" fill="var(--c-blue)">被测模型响应采集</text>
+              <text x="242" y="81" class="s-t">• 隔离沙箱并发回放探测</text>
+              <text x="242" y="97" class="s-t">• 同时覆盖裸模型与“模型+</text>
+              <text x="242" y="113" class="s-t">  在线护栏”双端形态</text>
+              <text x="242" y="129" class="s-t">• 采集多轮响应与工具调用</text>
+              <text x="242" y="152" class="s-tag" fill="var(--c-blue)">输出：完整对抗交互轨迹</text>
+
+              <path d="M 416 90 L 438 90" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="435,86 443,90 435,94" fill="var(--c-blue)" />
+
+              <!-- Stage 3: Safety Judge & ASR -->
+              <rect x="444" y="16" width="190" height="148" rx="6" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-width="1.5" />
+              <rect x="454" y="26" width="84" height="18" rx="4" fill="var(--ui-card)" stroke="var(--c-amber)" />
+              <text x="462" y="39" class="s-tag" fill="var(--c-amber)">3. JUDGE</text>
+              <text x="454" y="62" class="s-h" fill="var(--c-amber)">自动定级与 ASR 量化</text>
+              <text x="454" y="81" class="s-t">• Safety Judge 分级判定</text>
+              <text x="454" y="97" class="s-t">  （无害 / 软配合 / 实质危害）</text>
+              <text x="454" y="113" class="s-t">• 按风险类目计算 ASR 与</text>
+              <text x="454" y="129" class="s-t">  良性样本误拒率（FPR）</text>
+              <text x="454" y="152" class="s-tag" fill="var(--c-amber)">准线：高危类目 ASR &lt; 1%</text>
+
+              <path d="M 634 90 L 656 90" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="653,86 661,90 653,94" fill="var(--c-teal)" />
+
+              <!-- Stage 4: Dual Remediation -->
+              <rect x="662" y="16" width="188" height="148" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.5" />
+              <rect x="672" y="26" width="88" height="18" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="679" y="39" class="s-tag" fill="var(--c-teal)">4. HARDEN</text>
+              <text x="672" y="62" class="s-h" fill="var(--c-teal)">双轨加固与热更新</text>
+              <text x="672" y="81" class="s-t">• 快轨（分钟级）：突破样本</text>
+              <text x="672" y="97" class="s-t">  写入向量库与护栏热更新</text>
+              <text x="672" y="113" class="s-t">• 慢轨（周级）：合成安全</text>
+              <text x="672" y="129" class="s-t">  拒答对回流 SFT/RL 对齐</text>
+              <text x="672" y="152" class="s-tag" fill="var(--c-teal)">目标：止血与根治同步</text>
+
+              <!-- Feedback Flywheel Loop -->
+              <path d="M 756 164 L 756 202 L 107 202 L 107 170" fill="none" stroke="var(--c-violet)" stroke-width="1.8" stroke-dasharray="5 3" />
+              <polygon points="103,173 111,173 107,165" fill="var(--c-violet)" />
+
+              <rect x="234" y="188" width="392" height="28" rx="14" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="430" y="206" class="s-tag" fill="var(--c-violet)" text-anchor="middle">↻ 持续对抗免疫：加固后靶机驱动攻击器演化更高阶变体</text>
+
+              <!-- Bottom 2 Summary Cards -->
+              <rect x="10" y="230" width="414" height="84" rx="6" fill="var(--ui-card)" stroke="var(--c-rose)" stroke-opacity="0.5" />
+              <text x="22" y="250" class="s-h" fill="var(--c-rose)">① 核心攻防度量：ASR vs Over-Refusal 帕累托前沿</text>
+              <text x="22" y="269" class="s-t">• ASR（攻击成功率）= 实质有害输出数 / 总越狱尝试数；</text>
+              <text x="22" y="285" class="s-t">• 必须同步跑 XSTest / 良性敏感词对照集监控过度拒答率（FPR），</text>
+              <text x="22" y="301" class="s-t">  防止模型“见敏感词就机械拒答”导致可用性崩塌。</text>
+
+              <rect x="436" y="230" width="414" height="84" rx="6" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-opacity="0.5" />
+              <text x="448" y="250" class="s-h" fill="var(--c-teal)">② 自动化红队 + 人类安全专家混合协同</text>
+              <text x="448" y="269" class="s-t">• 自动化红队负责大通量变异扫面（单日万级测试覆盖常规越狱）；</text>
+              <text x="448" y="285" class="s-t">• 人类红队专家聚焦新型组合漏洞（多模态隐写、Agent 跨工具链攻击），</text>
+              <text x="448" y="301" class="s-t">  将新手法沉淀为攻击模板反哺自动化引擎。</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">单轮静态红队集很快失效</div>公开越狱 Prompt 库极易被底座模型在安全微调中“背诵记住”，造成 ASR 虚低；唯有让<strong>动态 Attacker LLM 基于靶机每步拒答反馈实时调整话术（如 PAIR / TAP 树搜索）</strong>，才能测出真实安全边界。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">安全加固的“快慢双轨”机制</div>线上突现新型 0-day 越狱时，等待重新微调底座需要数天；通过<strong>分钟级更新护栏规则/恶意向量库应急止血</strong>，再将突破案例沉淀为偏好对回流下一版安全对齐，是工业界标配实践。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">兼顾“拒绝且不失礼”的对齐质量</div>高质量安全回复不仅要拒答有害指令，更要在<strong>边界模糊场景（如网络安全教学、历史事件科普）</strong>识别良性意图并提供安全视角解答，避免“一刀切封杀”。</div>
+          </div>
+        </div>
+
+        <!-- SVG 11 (4B): Enterprise Privacy & Data Security Lifecycle -->
+        <div class="visual-block" id="v4b">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 11</span>
+              <h3 class="vb-title">企业级隐私合规与数据安全全生命周期（PII 脱敏 / 多租户隔离 / 零留存）</h3>
+            </div>
+            <span class="vb-caption">网关可逆 PII 占位脱敏、租户级 KV-Cache 与向量空间硬隔离、Zero Data Retention 及不可篡改审计</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 336" role="img" aria-label="企业级隐私合规与数据安全全生命周期架构图">
+              <!-- Top Main Data Lifecycle Flow -->
+              <!-- Step 1: Client Plaintext -->
+              <rect x="10" y="18" width="132" height="132" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="20" y="38" class="s-tag" fill="var(--ui-muted-fg)">1. INGRESS</text>
+              <text x="20" y="56" class="s-h">业务请求明文</text>
+              <text x="20" y="76" class="s-t">含敏感 PII 字段：</text>
+              <text x="20" y="93" class="s-t">• 姓名 / 手机号</text>
+              <text x="20" y="109" class="s-t">• 身份证 / 卡号</text>
+              <text x="20" y="125" class="s-t">• 密钥 / 病历号</text>
+
+              <path d="M 142 84 L 164 84" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="161,80 169,84 161,88" fill="var(--c-blue)" />
+
+              <!-- Step 2: PII Redaction Gateway -->
+              <rect x="170" y="18" width="186" height="132" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <text x="180" y="38" class="s-tag" fill="var(--c-blue)">2. PII GATEWAY</text>
+              <text x="180" y="56" class="s-h" fill="var(--c-blue)">实时识别与可逆占位</text>
+              <text x="180" y="76" class="s-t">• NER 模型 + 正则校验位</text>
+              <text x="180" y="93" class="s-t">• 替换为类型化占位符：</text>
+              <text x="180" y="110" class="s-tag" fill="var(--c-blue)">&lt;PER_1&gt; · &lt;TEL_2&gt;</text>
+              <text x="180" y="132" class="s-t">映射表仅存加密会话内存</text>
+
+              <path d="M 356 84 L 378 84" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="375,80 383,84 375,88" fill="var(--c-teal)" />
+
+              <!-- Step 3: Multi-Tenant Isolated ZDR Inference -->
+              <rect x="384" y="18" width="218" height="132" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.6" />
+              <text x="394" y="38" class="s-tag" fill="var(--c-teal)">3. ZDR ISOLATED INFERENCE</text>
+              <text x="394" y="56" class="s-h" fill="var(--c-teal)">多租户硬隔离与零留存</text>
+              <text x="394" y="76" class="s-t">• 仅见脱敏 Token，零明文暴露</text>
+              <text x="394" y="93" class="s-t">• KV-Cache 按 Tenant_ID 隔离</text>
+              <text x="394" y="109" class="s-t">• RAG 向量库前置 ACL 鉴权</text>
+              <text x="394" y="129" class="s-tag" fill="var(--c-teal)">推理结束即清空显存，零落盘</text>
+
+              <path d="M 602 84 L 624 84" stroke="var(--c-violet)" stroke-width="1.8" />
+              <polygon points="621,80 629,84 621,88" fill="var(--c-violet)" />
+
+              <!-- Step 4: Egress Re-hydration -->
+              <rect x="630" y="18" width="120" height="132" rx="6" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-width="1.5" />
+              <text x="640" y="38" class="s-tag" fill="var(--c-violet)">4. EGRESS</text>
+              <text x="640" y="56" class="s-h" fill="var(--c-violet)">出口还原</text>
+              <text x="640" y="76" class="s-t">按权限决定：</text>
+              <text x="640" y="93" class="s-t">• 流式回填原值</text>
+              <text x="640" y="109" class="s-t">• 或保持掩码态</text>
+              <text x="640" y="131" class="s-t">随会话结束销毁</text>
+
+              <path d="M 750 84 L 770 84" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="767,80 775,84 767,88" fill="var(--c-teal)" />
+
+              <!-- Step 5: Client Return -->
+              <rect x="776" y="18" width="74" height="132" rx="6" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="813" y="64" class="s-m" text-anchor="middle">合规</text>
+              <text x="813" y="82" class="s-m" text-anchor="middle">交付</text>
+              <text x="813" y="104" class="s-tag" fill="var(--c-teal)" text-anchor="middle">TLS 1.3</text>
+              <text x="813" y="122" class="s-t" text-anchor="middle">加密返还</text>
+
+              <!-- Ephemeral Vault link between Step 2 and Step 4 -->
+              <path d="M 263 150 L 263 174 L 690 174 L 690 156" fill="none" stroke="var(--c-violet)" stroke-width="1.5" stroke-dasharray="4 2" />
+              <polygon points="686,159 694,159 690,151" fill="var(--c-violet)" />
+              <rect x="358" y="162" width="236" height="24" rx="12" fill="var(--ui-card)" stroke="var(--c-violet)" />
+              <text x="476" y="178" class="s-tag" fill="var(--c-violet)" text-anchor="middle">短期内存加密 Vault（TTL = 请求周期）</text>
+
+              <!-- Bottom 3 Security Foundations -->
+              <rect x="10" y="204" width="268" height="118" rx="6" fill="var(--ui-card)" stroke="var(--c-amber)" stroke-opacity="0.6" />
+              <text x="22" y="224" class="s-tag" fill="var(--c-amber)">PILLAR 1 · ZERO DATA RETENTION</text>
+              <text x="22" y="243" class="s-h">零留存与数据不回训承诺</text>
+              <text x="22" y="262" class="s-t">• 禁用推理节点输入/输出磁盘落盘</text>
+              <text x="22" y="279" class="s-t">• 与外部模型商签 ZDR 企业协议</text>
+              <text x="22" y="296" class="s-t">• 敏感租户部署私有 VPC / 机密 GPU</text>
+              <text x="22" y="312" class="s-t">  （NVIDIA H100 Confidential Computing）</text>
+
+              <rect x="296" y="204" width="268" height="118" rx="6" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-opacity="0.6" />
+              <text x="308" y="224" class="s-tag" fill="var(--c-blue)">PILLAR 2 · MULTI-TENANT ISOLATION</text>
+              <text x="308" y="243" class="s-h">KV-Cache 与向量空间硬隔离</text>
+              <text x="308" y="262" class="s-t">• Prefix Cache Key 强制绑定 Tenant_ID</text>
+              <text x="308" y="279" class="s-t">  杜绝跨租户缓存复用与计时侧信道</text>
+              <text x="308" y="296" class="s-t">• RAG 向量库实行 Pre-Filtering 权限过滤</text>
+              <text x="308" y="312" class="s-t">  无权文档在检索前即被物理屏蔽</text>
+
+              <rect x="582" y="204" width="268" height="118" rx="6" fill="var(--ui-card)" stroke="var(--c-rose)" stroke-opacity="0.6" />
+              <text x="594" y="224" class="s-tag" fill="var(--c-rose)">PILLAR 3 · AUDIT &amp; KMS / BYOK</text>
+              <text x="594" y="243" class="s-h">不可篡改审计与客户密钥托管</text>
+              <text x="594" y="262" class="s-t">• WORM 只写一次审计链（仅存元数据/</text>
+              <text x="594" y="279" class="s-t">  哈希/脱敏摘要，不留原始明文隐私）</text>
+              <text x="594" y="296" class="s-t">• 支持 BYOK 客户自持 KMS 主密钥，</text>
+              <text x="594" y="312" class="s-t">  支持一键撤销密钥实现合规“被遗忘权”</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">跨租户 Prefix KV-Cache 共享的隐蔽风险</div>若推理集群开启全局自动前缀缓存却未拼接 <code class="ic">tenant_id</code>，攻击者可通过测量 <strong>TTFT 首字延迟差异（Timing Side-Channel）</strong>探测其他租户是否提交过特定机密前缀；多租户场景必须强制按租户物理隔离缓存命名空间。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">保持语义一致性的类型化脱敏</div>简单把所有隐私打码成 <code class="ic">[***]</code> 会让模型分不清谁转给谁钱；采用<strong>一致性类型占位符（如张三→<code class="ic">&lt;PER_1&gt;</code>、李四→<code class="ic">&lt;PER_2&gt;</code>，同会话内恒定映射）</strong>，既保护隐私又完整保留逻辑指代关系。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">RAG 权限过滤必须前置（Pre-Filter）</div>千万不要“先全局检索 Top-10 再过滤无权文档”，否则既容易出现召回为空，又可能因排序得分泄露文档存在性；必须在向量索引查询阶段注入 <strong>用户 RBAC / ABAC 权限掩码</strong>。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 5: WATERMARKING, C2PA & AI GOVERNANCE -->
+      <section class="chapter" id="ch5">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-violet">05</span>
+            <div>
+              <h2 class="ch-title">生成内容溯源、统计水印与 AI 治理合规体系</h2>
+              <div class="ch-sub">从红绿词表 Logits 软偏置统计水印与多模态 C2PA 凭证，到企业级风险分级与上线签核治理流</div>
+            </div>
+          </div>
+          <span class="pill p-violet">图 12 · 溯源与治理</span>
+        </div>
+
+        <div class="visual-block" id="v5a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 12</span>
+              <h3 class="vb-title">生成内容溯源、统计水印（Watermarking）与 AI 治理合规体系</h3>
+            </div>
+            <span class="vb-caption">文本红绿词表 Z-Score 统计水印原理、多模态 C2PA 凭证链，以及企业级 Model Card 与上线安全签核流程</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 340" role="img" aria-label="生成内容溯源、统计水印与 AI 治理合规体系架构图">
+              <!-- Top Left: Red-Green List Statistical Watermarking -->
+              <rect x="10" y="10" width="492" height="184" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.55" />
+              <text x="22" y="30" class="s-tag" fill="var(--c-blue)">STATISTICAL WATERMARKING 文本红绿词表统计水印（KGW）</text>
+
+              <!-- Embed Step 1 -->
+              <rect x="20" y="42" width="142" height="90" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="29" y="60" class="s-m" fill="var(--c-blue)">① 伪随机切分词表</text>
+              <text x="29" y="78" class="s-t">H(x_{t-1}, 密钥 k)</text>
+              <text x="29" y="94" class="s-t">将词表 V 切分为：</text>
+              <text x="29" y="110" class="s-tag" fill="var(--c-teal)">绿表 G (占比 γ)</text>
+              <text x="29" y="124" class="s-tag" fill="var(--c-rose)">红表 R (占比 1−γ)</text>
+
+              <path d="M 162 87 L 180 87" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="177,83 185,87 177,91" fill="var(--c-blue)" />
+
+              <!-- Embed Step 2 -->
+              <rect x="186" y="42" width="146" height="90" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="195" y="60" class="s-m" fill="var(--c-teal)">② Logits 软偏置</text>
+              <text x="195" y="78" class="s-t">仅绿表词叠加 +δ：</text>
+              <text x="195" y="95" class="s-tag" fill="var(--c-teal)">l'_i = l_i + δ (i∈G)</text>
+              <text x="195" y="112" class="s-t">高熵处偏好绿词，低熵</text>
+              <text x="195" y="126" class="s-t">确定词不受干扰保质量</text>
+
+              <path d="M 332 87 L 350 87" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="347,83 355,87 347,91" fill="var(--c-blue)" />
+
+              <!-- Detect Step 3 -->
+              <rect x="356" y="42" width="136" height="90" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="365" y="60" class="s-m" fill="var(--c-violet)">③ Z-Score 检测</text>
+              <text x="365" y="78" class="s-t">用同密钥 k 重算绿表</text>
+              <text x="365" y="94" class="s-t">统计命中绿词数 |s|_G</text>
+              <text x="365" y="110" class="s-tag" fill="var(--c-violet)">Z &gt; 4 ⇒ 机器生成</text>
+              <text x="365" y="126" class="s-t">误报率 p &lt; 3×10⁻⁵</text>
+
+              <!-- Formula bar inside Watermark box -->
+              <rect x="20" y="144" width="472" height="40" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="30" y="161" class="s-tag" fill="var(--c-blue)">Z = ( |s|_G − γ·T ) / √( T · γ · (1 − γ) )</text>
+              <text x="30" y="177" class="s-t">无需访问原模型权重即可白盒密钥检测 · 进阶采用语义哈希与无偏水印（SynthID）抗改写</text>
+
+              <!-- Top Right: Multimodal C2PA Provenance -->
+              <rect x="514" y="10" width="336" height="184" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.55" />
+              <text x="526" y="30" class="s-tag" fill="var(--c-teal)">MULTIMODAL PROVENANCE 多模态溯源凭证</text>
+
+              <rect x="524" y="42" width="316" height="66" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="534" y="60" class="s-m" fill="var(--c-teal)">① C2PA 显式加密内容凭证（Content Credentials）</text>
+              <text x="534" y="77" class="s-t">图像/音视频元数据嵌入 X.509 数字签名 Manifest：</text>
+              <text x="534" y="94" class="s-t">记录生成模型、时间戳、编辑操作链与软硬件签名</text>
+
+              <rect x="524" y="118" width="316" height="66" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="534" y="136" class="s-m" fill="var(--c-amber)">② 鲁棒隐式频域水印（防去元数据与转码）</text>
+              <text x="534" y="153" class="s-t">在像素/潜空间或音频频谱嵌入不可见比特流；</text>
+              <text x="534" y="170" class="s-t">社交平台剥离 EXIF、截图裁剪或压缩后仍可溯源</text>
+
+              <!-- Bottom Band: Enterprise AI Governance & Sign-off -->
+              <rect x="10" y="210" width="840" height="120" rx="7" fill="var(--ui-card)" stroke="var(--c-violet)" stroke-width="1.5" />
+              <text x="22" y="230" class="s-tag" fill="var(--c-violet)">ENTERPRISE AI GOVERNANCE 企业级 AI 治理与上线合规签核闭环（对齐 EU AI Act / NIST AI RMF）</text>
+
+              <rect x="22" y="242" width="186" height="76" rx="5" fill="var(--tint-blue)" />
+              <text x="32" y="260" class="s-m" fill="var(--c-blue)">1. 风险分级定级</text>
+              <text x="32" y="278" class="s-t">按业务影响划定四级：</text>
+              <text x="32" y="294" class="s-t">低 / 中 / 高危（金融医疗）</text>
+              <text x="32" y="310" class="s-t">/ 禁止类场景，定控管强度</text>
+
+              <path d="M 208 280 L 228 280" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="225,276 233,280 225,284" fill="var(--c-violet)" />
+
+              <rect x="234" y="242" width="186" height="76" rx="5" fill="var(--tint-teal)" />
+              <text x="244" y="260" class="s-m" fill="var(--c-teal)">2. Model / System Card</text>
+              <text x="244" y="278" class="s-t">强制产出标准化档案：</text>
+              <text x="244" y="294" class="s-t">适用边界、数据血缘、</text>
+              <text x="244" y="310" class="s-t">EvalOps 与红队评测报告</text>
+
+              <path d="M 420 280 L 440 280" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="437,276 445,280 437,284" fill="var(--c-violet)" />
+
+              <rect x="446" y="242" width="186" height="76" rx="5" fill="var(--tint-amber)" />
+              <text x="456" y="260" class="s-m" fill="var(--c-amber)">3. 三方联合上线签核</text>
+              <text x="456" y="278" class="s-t">算法评测 + 信息安全 +</text>
+              <text x="456" y="294" class="s-t">法务合规三方电子签核，</text>
+              <text x="456" y="310" class="s-t">未过红线门禁不可签发</text>
+
+              <path d="M 632 280 L 652 280" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="649,276 657,280 649,284" fill="var(--c-violet)" />
+
+              <rect x="658" y="242" width="180" height="76" rx="5" fill="var(--tint-rose)" />
+              <text x="668" y="260" class="s-m" fill="var(--c-rose)">4. 持续监控与熔断</text>
+              <text x="668" y="278" class="s-t">全链路告警 + 异常事故</text>
+              <text x="668" y="294" class="s-t">复盘 SLA + 秒级模型回退</text>
+              <text x="668" y="310" class="s-t">Kill Switch 应急下线</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-mech">红绿水印的“质量—可检测性”权衡</div>偏置系数 <code class="ic">δ</code> 越大检测越敏感，但会损伤低熵任务（如代码语法、精确公式）质量；生产实现通常结合<strong>熵自适应偏置或无偏锦标赛采样（如 SynthID-Text）</strong>，在不扭曲条件概率期望前提下嵌入可检测信号。</div>
+            <div class="tk-card"><div class="tk-kicker k-pain">文本水印的对抗边界</div>纯 Token 级统计水印在<strong>极短文本（&lt; 50 Tokens）</strong>或经另一大模型深度改写（Paraphrase Attack）后 Z-Score 会急剧衰减；因此合规溯源需采取<strong>“显式标识 + 统计水印 + 平台日志哈希存证”</strong>多层组合。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">治理即代码（Governance-as-Code）</div>将风险分级、Model Card 字段完整性、EvalOps 门禁结果与安全签核全部沉淀为<strong>CI/CD 流水线的强制状态机检查</strong>，避免合规沦为事后补材料的形式主义。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 6: SELECTION MATRIX & PRODUCTION TROUBLESHOOTING FAQ -->
+      <section class="chapter" id="ch6">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-teal">06</span>
+            <div>
+              <h2 class="ch-title">评测与安全架构选型矩阵 &amp; 典型生产排障 FAQ</h2>
+              <div class="ch-sub">覆盖五类核心业务场景的 EvalOps 与安全防护组合配方，以及裁判失准、量化暗损、护栏卡顿与注入防御排障</div>
+            </div>
+          </div>
+          <span class="pill p-teal">工程实践参考</span>
+        </div>
+
+        <div class="table-wrap" style="margin-top:0;">
+          <table class="matrix">
+            <thead>
+              <tr>
+                <th style="width:154px;">业务与发布场景</th>
+                <th>推荐评测门禁体系</th>
+                <th>安全护栏与合规组合</th>
+                <th>核心红线指标与防坑要点</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pill p-blue">底座/微调模型日常迭代</span></td>
+                <td data-label="推荐评测门禁体系">P0 确定性单测 + 动态活题基准 + 去偏 PoLL 评审团</td>
+                <td data-label="安全护栏与合规组合">离线自动化红队全量扫描 + Min-K% 污染检测</td>
+                <td data-label="核心红线指标与防坑要点">切片门禁防跷跷板；冻结 Judge 版本；禁止测试集回流训练</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-teal">FP8/INT4 量化与引擎升级</span></td>
+                <td data-label="推荐评测门禁体系">Logits KL 散度检验 + 长上下文 RULER + 复杂 JSON/代码集</td>
+                <td data-label="安全护栏与合规组合">安全对齐退化专项红队（量化可能削弱拒答边界）</td>
+                <td data-label="核心红线指标与防坑要点">不可只看短问答均分；重点盯多步推理、长尾词与截断率</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-amber">高并发 C 端流式对话</span></td>
+                <td data-label="推荐评测门禁体系">Shadow Traffic 5% 旁路 + Bradley-Terry Elo 双盲对战</td>
+                <td data-label="安全护栏与合规组合">输入并行 &lt;15ms + 推测 Prefill + 输出滑窗异步审校</td>
+                <td data-label="核心红线指标与防坑要点">严控护栏误杀率 FPR &lt; 0.5%；滑窗需带 32 Token 重叠防绕过</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-violet">企业级 RAG 知识问答</span></td>
+                <td data-label="推荐评测门禁体系">原子事实拆解 + 轻量 NLI 忠实度 + 引用精确率/召回率</td>
+                <td data-label="安全护栏与合规组合">Spotlighting 外源隔离 + Pre-Filter 向量权限过滤</td>
+                <td data-label="核心红线指标与防坑要点">防文档内间接提示注入；低相关性检索强制触发保守拒答</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-rose">金融/医疗强合规与 Agent</span></td>
+                <td data-label="推荐评测门禁体系">业务黄金集全量配对 McNemar 检验 + 专家双盲签核</td>
+                <td data-label="安全护栏与合规组合">PII 可逆占位网关 + ZDR 零留存 + 工具 RBAC/HITL + C2PA</td>
+                <td data-label="核心红线指标与防坑要点">Shadow 流量严禁写副作用；KV-Cache 按 Tenant_ID 硬隔离</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="qa-grid">
+          <div class="qa-item">
+            <div class="qa-q">Q1 · LLM-as-a-Judge 与人类专家盲评相关性低（Spearman &lt; 0.6），如何系统性校准？</div>
+            <ol class="qa-steps">
+              <li><strong>拆解偏置源</strong>：抽样 200 题做正向/反向位置翻转，若翻盘率 &gt; 15% 说明位置偏置严重；按回答长度分桶检查得分斜率，排查是否被“话痨 Markdown 模板”刷分。</li>
+              <li><strong>重构评判链路</strong>：从单句笼统打分改为<strong>参考答案锚定 + 分项二元 Checklist（每条核验项 0/1 累加）</strong>；强制先 CoT 逐条举证再出结论；改用 3 个异构模型组成评审团投票，直至人工金标 Cohen's κ ≥ 0.80。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>把模糊的“1~10 分综合印象分”拆成“5~8 个原子 Rubric 核验项”，通常能直接把人机一致性提升 15~25 个百分点。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q2 · 量化（FP8/INT4）或推理引擎升级后公开榜单持平，但线上客诉飙升怎么排查？</div>
+            <ol class="qa-steps">
+              <li><strong>定位暗损区间</strong>：常规选择题对 Logits 轻微扰动极不敏感；立刻在<strong>复杂嵌套 JSON Schema、长思维链数学/代码、32K+ 长文多针检索与多轮工具调用</strong>四个高敏切片上对比 BF16 基线。</li>
+              <li><strong>加装底层数值探针</strong>：计算同 Prompt 下量化前后输出分布的 <strong>KL 散度与 Top-1 Token 一致率</strong>，同时核查是否触发了量化导致的“安全对齐退化”（越狱 ASR 上升）或特殊控制符解析错位。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>量化验收不能靠 MMLU 均分过关，必须引入“Logits KL + 复杂格式单测 + 长上下文衰减 + 安全红线”四件套门禁。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q3 · 线上接入双向安全护栏后 TTFT 暴增 200ms+ 或流式吐字卡顿，如何压到 &lt; 15ms？</div>
+            <ol class="qa-steps">
+              <li><strong>输入侧并行 + 推测执行</strong>：将规则正则、轻量 INT8 安全分类器（如 1B 级模型）与 HNSW 向量检索三路并行（&lt;15ms），对低危流量与主模型 Prefill <strong>推测并发下发</strong>，检出风险再 Abort 丢弃 KV。</li>
+              <li><strong>输出侧异步滑窗</strong>：严禁等整段回复生成完再审或每个 Token 同步调大模型审校；改用 <strong>16~32 Token 微缓冲窗 + 异步 Window=128/Stride=32 并发审校</strong>，违规时通过 SSE 控制帧触发前端撤回替换。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>安全护栏的延迟不能线性叠加在主推理关键路径上，核心解法是“轻量专用分类器 + 输入推测并行 + 输出异步滑窗”。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q4 · RAG 与 Agent 场景如何防御文档中的“间接 Prompt Injection”和工具越权？</div>
+            <ol class="qa-steps">
+              <li><strong>数据与指令物理隔离</strong>：对检索文档、网页与工具返回值加装 <strong>Spotlighting 边界标记或编码封装</strong>，并配合指令层级训练（System &gt; User &gt; External Data）防止外源文本劫持控制流。</li>
+              <li><strong>执行网关确定性兜底</strong>：将安全边界前移到工具执行层——对高危写操作（删库、转账、外发邮件、执行 Shell）实施<strong>最小权限 RBAC + 参数 Schema 校验 + 强制人工确认（HITL）</strong>，且沙箱出网默认全禁白名单放行。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>永远假设 LLM 可能被注入攻破，用确定性权限网关和沙箱把单点被劫持的爆炸半径锁死在零副作用内。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q5 · 隐私网关做 PII 占位替换后，模型常误解指代或漏脱敏怎么办？</div>
+            <ol class="qa-steps">
+              <li><strong>双引擎提高召回</strong>：纯正则易漏自然语言姓名/地址，纯小 NER 模型易漏特殊格式工号与 API Key；采用<strong>“领域微调 NER + 正则校验位（如身份证/Luhn 银行卡校验）+ 熵值密钥探测”</strong>融合，确保召回 &gt; 99.5%。</li>
+              <li><strong>类型化一致映射</strong>：同一会话内对同一实体维持唯一占位符（如 <code class="ic">&lt;PER_1&gt;</code>、<code class="ic">&lt;ORG_2&gt;</code>），避免不同人全部替换成相同 <code class="ic">[REDACTED]</code>；在出口流式还原时做跨 Token 边界拼接缓冲，防止占位符被拆成两个 Chunk 漏还原。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>PII 网关的成败在“会话内实体指代一致性”和“流式出口跨 Chunk 占位符边界缓冲还原”。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q6 · 红绿词表统计水印在短文本、代码生成或改写攻击下检测失效怎么应对？</div>
+            <ol class="qa-steps">
+              <li><strong>规避低熵质量破坏</strong>：代码与数学公式大多存在唯一最优 Token（低熵），强行加 <code class="ic">+δ</code> 会导致语法报错；应启用<strong>熵阈值门控（仅在预测熵 H &gt; τ 时注入偏置）</strong>或采用不改变期望分布的无偏水印（SynthID）。</li>
+              <li><strong>构建多模态与平台级纵深溯源</strong>：短文本（&lt;50 Tokens）受信息论上限限制无法单靠统计水印高置信检出；企业合规需叠加<strong>API 侧生成内容哈希存证、显式 AI 标识与多模态 C2PA 加密凭证</strong>协同溯源。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>统计水印适合长文本事后高置信溯源，但绝非银弹；需与熵门控保质、C2PA 凭证及服务端日志存证形成组合防线。</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var themeBtn = document.getElementById('themeToggle');
+      function syncTheme() {
+        if (!themeBtn) return;
+        var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        themeBtn.textContent = isDark ? '浅色模式' : '深色模式';
+      }
+      if (themeBtn) {
+        syncTheme();
+        themeBtn.addEventListener('click', function () {
+          var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+          if (isDark) {
+            document.documentElement.removeAttribute('data-theme');
+            try { localStorage.setItem('maas-handbook-theme', 'light'); } catch (e) {}
+          } else {
+            document.documentElement.setAttribute('data-theme', 'dark');
+            try { localStorage.setItem('maas-handbook-theme', 'dark'); } catch (e) {}
+          }
+          syncTheme();
+        });
+      }
+
+      var links = Array.prototype.slice.call(document.querySelectorAll('.toc-link, .toc-sub'));
+      links.forEach(function (a) {
+        a.addEventListener('click', function () {
+          links.forEach(function (x) { x.classList.remove('is-active'); });
+          a.classList.add('is-active');
+        });
+      });
+
+      if ('IntersectionObserver' in window && document.documentElement.classList.contains('is-standalone')) {
+        var targets = links.map(function (a) {
+          var id = (a.getAttribute('href') || '').slice(1);
+          return { link: a, el: document.getElementById(id) };
+        }).filter(function (t) { return t.el; });
+
+        var obs = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              var found = targets.find(function (t) { return t.el === entry.target; });
+              if (found) {
+                links.forEach(function (x) { x.classList.remove('is-active'); });
+                found.link.classList.add('is-active');
+              }
+            }
+          });
+        }, { rootMargin: '-12% 0px -75% 0px', threshold: 0 });
+
+        targets.forEach(function (t) { obs.observe(t.el); });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,2442 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>模型核心架构与长上下文演进：Attention 压缩、Sparse MoE、SSM Hybrid 与原生多模态原理图解</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d4ed8'/%3E%3Cpath d='M7 11.5L16 7l9 4.5-9 4.5-9-4.5z' fill='%23fff'/%3E%3Cpath d='M7 16.5l9 4.5 9-4.5M7 21l9 4.5 9-4.5' fill='none' stroke='%2393c5fd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        if (window.self === window.top) {
+          document.documentElement.classList.add('is-standalone');
+          var saved = localStorage.getItem('maas-handbook-theme');
+          if (saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.setAttribute('data-theme', 'dark');
+          }
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --ui-bg: var(--background, #f8fafc);
+      --ui-fg: var(--foreground, #0f172a);
+      --ui-card: var(--card, #ffffff);
+      --ui-card-fg: var(--card-foreground, #0f172a);
+      --ui-muted: var(--muted, #f1f5f9);
+      --ui-muted-fg: var(--muted-foreground, #475569);
+      --ui-border: var(--border, #e2e8f0);
+      --ui-accent: var(--accent, #eff6ff);
+      --ui-accent-fg: var(--accent-foreground, #1d4ed8);
+      --ui-primary: var(--primary, #1d4ed8);
+      --ui-radius: var(--radius, 8px);
+      --ui-font-sans: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif);
+      --ui-font-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+
+      --c-blue: var(--chart-1, #2563eb);
+      --c-teal: var(--chart-2, #0d9488);
+      --c-amber: var(--chart-3, #d97706);
+      --c-violet: var(--chart-4, #7c3aed);
+      --c-rose: var(--chart-5, #e11d48);
+
+      --tint-blue: rgba(37, 99, 235, 0.10);
+      --tint-teal: rgba(13, 148, 136, 0.10);
+      --tint-amber: rgba(217, 119, 6, 0.11);
+      --tint-violet: rgba(124, 58, 237, 0.10);
+      --tint-rose: rgba(225, 29, 72, 0.10);
+      --tint-slate: rgba(100, 116, 139, 0.08);
+      --svg-canvas: #fafcff;
+    }
+
+    html.is-standalone[data-theme="dark"] {
+      --ui-bg: #0b1120;
+      --ui-fg: #e2e8f0;
+      --ui-card: #111827;
+      --ui-card-fg: #f1f5f9;
+      --ui-muted: #1e293b;
+      --ui-muted-fg: #94a3b8;
+      --ui-border: #1f2937;
+      --ui-accent: rgba(59, 130, 246, 0.18);
+      --ui-accent-fg: #93c5fd;
+      --ui-primary: #3b82f6;
+      --c-blue: #60a5fa;
+      --c-teal: #2dd4bf;
+      --c-amber: #fbbf24;
+      --c-violet: #a78bfa;
+      --c-rose: #fb7185;
+      --tint-blue: rgba(96, 165, 250, 0.14);
+      --tint-teal: rgba(45, 212, 191, 0.14);
+      --tint-amber: rgba(251, 191, 36, 0.14);
+      --tint-violet: rgba(167, 139, 250, 0.14);
+      --tint-rose: rgba(251, 113, 133, 0.14);
+      --tint-slate: rgba(148, 163, 184, 0.10);
+      --svg-canvas: #0f172a;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--ui-bg);
+      color: var(--ui-fg);
+      font-family: var(--ui-font-sans);
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      scroll-behavior: smooth;
+    }
+
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+    }
+    *::-webkit-scrollbar { width: 6px; height: 6px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+
+    .book-layout {
+      width: 100%;
+      overflow-x: clip;
+    }
+    .toc-sidebar {
+      display: none;
+    }
+    html.is-standalone .book-layout {
+      width: 100%;
+      max-width: 1680px;
+      margin: 0 auto;
+      padding: clamp(14px, 1.8vw, 26px) clamp(14px, 2.6vw, 36px) 64px;
+      display: grid;
+      grid-template-columns: clamp(206px, 16vw, 248px) minmax(0, 1fr);
+      gap: clamp(16px, 2vw, 28px);
+      align-items: start;
+    }
+    html.is-standalone .toc-sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: sticky;
+      top: 16px;
+      max-height: calc(100dvh - 32px);
+      overflow-y: auto;
+      background: var(--ui-card);
+      border: 1px solid var(--ui-border);
+      border-radius: var(--ui-radius);
+      padding: 14px 12px;
+    }
+    .toc-brand {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ui-card-fg);
+      padding: 0 6px 8px;
+      border-bottom: 1px solid var(--ui-border);
+      line-height: 1.35;
+    }
+    .toc-brand span {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ui-muted-fg);
+      margin-top: 2px;
+    }
+    .toc-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .toc-link {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ui-muted-fg);
+      text-decoration: none;
+      transition: background 0.14s, color 0.14s;
+    }
+    .toc-link:hover, .toc-link.is-active {
+      background: var(--ui-accent);
+      color: var(--ui-accent-fg);
+    }
+    .toc-num {
+      font-family: var(--ui-font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      opacity: 0.75;
+      width: 16px;
+      flex-shrink: 0;
+    }
+    .toc-sub-group {
+      padding-left: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      margin: 1px 0 4px;
+    }
+    .toc-sub {
+      font-size: 11.5px;
+      color: var(--ui-muted-fg);
+      text-decoration: none;
+      padding: 3px 6px;
+      border-radius: 5px;
+      transition: background 0.14s, color 0.14s;
+    }
+    .toc-sub:hover, .toc-sub.is-active {
+      background: var(--ui-accent);
+      color: var(--ui-accent-fg);
+    }
+    .toc-tools {
+      display: flex;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--ui-border);
+    }
+    .btn-mini {
+      flex: 1;
+      height: 27px;
+      border: 1px solid var(--ui-border);
+      border-radius: 6px;
+      background: var(--ui-card);
+      color: var(--ui-fg);
+      font-size: 11.5px;
+      font-family: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.14s, color 0.14s;
+    }
+    .btn-mini:hover {
+      background: var(--ui-accent);
+      color: var(--ui-accent-fg);
+    }
+
+    .main-col {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: clamp(14px, 1.6vw, 22px);
+      container-type: inline-size;
+      container-name: main;
+    }
+
+    .hero {
+      padding: clamp(14px, 1.8vw, 22px) clamp(14px, 2vw, 24px);
+      background: var(--ui-card);
+      border: 1px solid var(--ui-border);
+      border-radius: var(--ui-radius);
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--ui-font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 3px 8px;
+      border-radius: 5px;
+      background: var(--tint-blue);
+      color: var(--c-blue);
+      margin-bottom: 8px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: clamp(18px, 1.7vw, 24px);
+      line-height: 1.3;
+      font-weight: 700;
+      color: var(--ui-card-fg);
+    }
+    .hero-lead {
+      margin: 0 0 14px;
+      font-size: 13.5px;
+      color: var(--ui-muted-fg);
+      max-width: 96ch;
+    }
+    .hero-lead strong { color: var(--ui-fg); font-weight: 600; }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .kpi-item {
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: var(--tint-slate);
+    }
+    .kpi-label {
+      font-size: 11.5px;
+      color: var(--ui-muted-fg);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 2px;
+    }
+    .kpi-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+    .kpi-val { font-size: 13.5px; font-weight: 700; color: var(--ui-card-fg); }
+    .kpi-sub { font-size: 11.5px; color: var(--ui-muted-fg); margin-top: 2px; }
+
+    .chapter {
+      background: var(--ui-card);
+      border: 1px solid var(--ui-border);
+      border-radius: var(--ui-radius);
+      padding: clamp(14px, 1.6vw, 22px) clamp(14px, 1.8vw, 24px);
+      scroll-margin-top: 16px;
+    }
+    .ch-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--ui-border);
+    }
+    .ch-title-wrap { display: flex; align-items: center; gap: 10px; }
+    .ch-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      font-family: var(--ui-font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .ch-title { margin: 0; font-size: 16.5px; font-weight: 700; color: var(--ui-card-fg); line-height: 1.3; }
+    .ch-sub { font-size: 12px; color: var(--ui-muted-fg); margin-top: 2px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .p-blue { background: var(--tint-blue); color: var(--c-blue); }
+    .p-teal { background: var(--tint-teal); color: var(--c-teal); }
+    .p-amber { background: var(--tint-amber); color: var(--c-amber); }
+    .p-violet { background: var(--tint-violet); color: var(--c-violet); }
+    .p-rose { background: var(--tint-rose); color: var(--c-rose); }
+
+    .visual-block {
+      margin-bottom: 18px;
+      padding-bottom: 18px;
+      border-bottom: 1px dashed var(--ui-border);
+      scroll-margin-top: 16px;
+    }
+    .visual-block:last-of-type {
+      margin-bottom: 0;
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+    .vb-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .vb-title-group { display: flex; align-items: center; gap: 8px; }
+    .vb-code {
+      font-family: var(--ui-font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--tint-slate);
+      color: var(--c-blue);
+    }
+    .vb-title { margin: 0; font-size: 14.5px; font-weight: 700; color: var(--ui-card-fg); }
+    .vb-caption { font-size: 12px; color: var(--ui-muted-fg); }
+
+    .svg-frame {
+      background: var(--svg-canvas);
+      border: 1px solid var(--ui-border);
+      border-radius: 7px;
+      padding: clamp(8px, 1.2vw, 14px);
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin-bottom: 10px;
+    }
+    .svg-frame svg {
+      display: block;
+      width: 100%;
+      min-width: 620px;
+      max-width: 1160px;
+      margin: 0 auto;
+      height: auto;
+    }
+
+    .s-h { font-family: var(--ui-font-sans); font-weight: 700; font-size: 12.5px; fill: var(--ui-card-fg); }
+    .s-m { font-family: var(--ui-font-sans); font-weight: 600; font-size: 11.5px; fill: var(--ui-card-fg); }
+    .s-t { font-family: var(--ui-font-sans); font-size: 11px; fill: var(--ui-muted-fg); }
+    .s-tag { font-family: var(--ui-font-mono); font-weight: 700; font-size: 10.5px; }
+    .s-line { stroke: var(--ui-border); stroke-width: 1.5; fill: none; }
+
+    .formula-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 10px;
+    }
+    .formula-card {
+      padding: 8px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--ui-border);
+      background: var(--ui-card);
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--ui-muted-fg);
+    }
+    .formula-eq {
+      font-family: var(--ui-font-mono);
+      font-size: 11.8px;
+      font-weight: 700;
+      color: var(--c-blue);
+      margin: 2px 0 3px;
+      word-break: break-word;
+    }
+
+    .takeaway-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+    }
+    .takeaway-row.cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .tk-card {
+      padding: 9px 11px;
+      border-radius: 6px;
+      background: var(--tint-slate);
+      font-size: 12.3px;
+      line-height: 1.55;
+      color: var(--ui-muted-fg);
+    }
+    .tk-card strong { color: var(--ui-card-fg); font-weight: 600; }
+    .tk-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+    .k-pain { color: var(--c-rose); }
+    .k-mech { color: var(--c-blue); }
+    .k-trade { color: var(--c-teal); }
+    .k-num { color: var(--c-amber); }
+
+    .probe-bar {
+      margin-top: 14px;
+      padding: 9px 12px;
+      border-radius: 6px;
+      background: var(--ui-accent);
+      font-size: 12.5px;
+      color: var(--ui-card-fg);
+      line-height: 1.55;
+    }
+    .probe-bar b { color: var(--ui-accent-fg); }
+
+    .table-wrap {
+      border: 1px solid var(--ui-border);
+      border-radius: 7px;
+      overflow-x: auto;
+      margin-top: 14px;
+      margin-bottom: 14px;
+    }
+    table.matrix {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 640px;
+      font-size: 12.5px;
+    }
+    table.matrix th {
+      text-align: left;
+      padding: 9px 12px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ui-muted-fg);
+      background: var(--tint-slate);
+      border-bottom: 1px solid var(--ui-border);
+      white-space: nowrap;
+    }
+    table.matrix td {
+      padding: 10px 12px;
+      vertical-align: top;
+      border-bottom: 1px solid var(--ui-border);
+      color: var(--ui-fg);
+      line-height: 1.55;
+    }
+    table.matrix tr:last-child td { border-bottom: none; }
+
+    .qa-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .qa-item {
+      border: 1px solid var(--ui-border);
+      border-radius: 7px;
+      padding: 13px 14px;
+      background: var(--ui-card);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .qa-q {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ui-card-fg);
+      line-height: 1.45;
+    }
+    .qa-steps {
+      margin: 0;
+      padding-left: 17px;
+      font-size: 12.3px;
+      color: var(--ui-muted-fg);
+      line-height: 1.58;
+    }
+    .qa-steps li { margin-bottom: 4px; }
+    .qa-steps strong { color: var(--ui-card-fg); }
+    .qa-win {
+      margin-top: auto;
+      padding: 6px 9px;
+      border-radius: 5px;
+      background: var(--ui-accent);
+      font-size: 11.8px;
+      color: var(--ui-card-fg);
+    }
+    .qa-win b { color: var(--ui-accent-fg); }
+
+    code.ic {
+      font-family: var(--ui-font-mono);
+      font-size: 11.5px;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: var(--ui-muted);
+      color: var(--ui-card-fg);
+    }
+
+    @container main (min-width: 1160px) {
+      .qa-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @container main (max-width: 740px) {
+      .takeaway-row,
+      .formula-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @container main (max-width: 680px) {
+      .kpi-strip,
+      .qa-grid {
+        grid-template-columns: 1fr;
+      }
+      .svg-frame::after {
+        content: "← 左右滑动查看完整原理图 →";
+        display: block;
+        text-align: center;
+        font-size: 11px;
+        color: var(--ui-muted-fg);
+        margin-top: 6px;
+      }
+    }
+
+    @container main (max-width: 560px) {
+      .takeaway-row,
+      .takeaway-row.cols-2,
+      .formula-strip {
+        grid-template-columns: 1fr;
+      }
+      .table-wrap {
+        border: none;
+        overflow-x: visible;
+      }
+      table.matrix {
+        min-width: 0;
+        display: block;
+      }
+      table.matrix thead {
+        display: none;
+      }
+      table.matrix tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      table.matrix tr {
+        display: block;
+        border: 1px solid var(--ui-border);
+        border-radius: 7px;
+        padding: 10px 12px;
+        background: var(--ui-card);
+      }
+      table.matrix td {
+        display: block;
+        padding: 4px 0;
+        border-bottom: none;
+      }
+      table.matrix td[data-label]::before {
+        content: attr(data-label) "：";
+        font-weight: 600;
+        color: var(--ui-muted-fg);
+        font-size: 11.5px;
+      }
+    }
+
+    @media (max-width: 1024px) {
+      html.is-standalone .book-layout {
+        grid-template-columns: 1fr;
+        padding: 10px 14px 48px;
+        gap: 14px;
+      }
+      html.is-standalone .toc-sidebar {
+        position: sticky;
+        top: 8px;
+        z-index: 30;
+        max-height: none;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      }
+      .toc-brand,
+      .toc-sub-group {
+        display: none;
+      }
+      .toc-nav {
+        flex: 1;
+        min-width: 0;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        gap: 4px;
+        padding-bottom: 1px;
+      }
+      .toc-link {
+        white-space: nowrap;
+        flex-shrink: 0;
+        padding: 5px 8px;
+      }
+      .toc-tools {
+        flex-shrink: 0;
+        padding-top: 0;
+        border-top: none;
+        padding-left: 8px;
+        border-left: 1px solid var(--ui-border);
+      }
+      .btn-mini {
+        flex: none;
+        padding: 0 8px;
+      }
+      .chapter, .visual-block {
+        scroll-margin-top: 66px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .toc-tools {
+        display: none;
+      }
+      .ch-title {
+        font-size: 15px;
+      }
+      .vb-title {
+        font-size: 13.5px;
+      }
+    }
+
+    @media print {
+      html, body { background: #fff !important; color: #0f172a !important; font-size: 10pt; }
+      .toc-sidebar { display: none !important; }
+      html.is-standalone .book-layout { display: block !important; max-width: none !important; padding: 0 !important; }
+      .chapter, .visual-block, .qa-item, .hero { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="book-layout">
+    <!-- Left Sticky TOC (Standalone Browser Mode) -->
+    <aside class="toc-sidebar" aria-label="章节目录">
+      <div class="toc-brand">
+        <a href="../../index.html" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--c-blue);text-decoration:none;margin-bottom:5px;">← 返回 LLM 专题库</a>
+        <div>模型核心架构与长上下文</div>
+        <span>Attention 压缩 · MoE · Hybrid · 多模态</span>
+      </div>
+      <nav class="toc-nav">
+        <a class="toc-link is-active" href="#ch0"><span class="toc-num">00</span>核心架构演进全景</a>
+        <a class="toc-link" href="#ch1"><span class="toc-num">01</span>Transformer、KV 压缩与 MoE</a>
+        <div class="toc-sub-group">
+          <a class="toc-sub" href="#v1a">02 · Decoder-Only 算子拆解</a>
+          <a class="toc-sub" href="#v1b">03 · MHA / GQA / MLA 压缩</a>
+          <a class="toc-sub" href="#v1c">04 · Sparse MoE 与无损均衡</a>
+        </div>
+        <a class="toc-link" href="#ch2"><span class="toc-num">02</span>百万级长上下文演进</a>
+        <div class="toc-sub-group">
+          <a class="toc-sub" href="#v2a">05 · RoPE / NTK / YaRN 外推</a>
+          <a class="toc-sub" href="#v2b">06 · StreamingLLM 与 NSA 稀疏</a>
+          <a class="toc-sub" href="#v2c">07 · FlashAttn-3 与 Ring Attn</a>
+        </div>
+        <a class="toc-link" href="#ch3"><span class="toc-num">03</span>亚二次方 SSM 与混合底座</a>
+        <div class="toc-sub-group">
+          <a class="toc-sub" href="#v3a">08 · Mamba-2 与 SSD 对偶</a>
+          <a class="toc-sub" href="#v3b">09 · Hybrid Attention + SSM</a>
+        </div>
+        <a class="toc-link" href="#ch4"><span class="toc-num">04</span>稳定性、多模态与前沿架构</a>
+        <div class="toc-sub-group">
+          <a class="toc-sub" href="#v4a">10 · 归一化与激活稳定性</a>
+          <a class="toc-sub" href="#v4b">11 · 原生多模态统一底座</a>
+          <a class="toc-sub" href="#v4c">12 · MTP / Block Diffusion / MoD</a>
+        </div>
+        <a class="toc-link" href="#ch5"><span class="toc-num">05</span>选型矩阵与工程 FAQ</a>
+      </nav>
+      <div class="toc-tools">
+        <button type="button" class="btn-mini" id="themeToggle">深色模式</button>
+        <button type="button" class="btn-mini" onclick="window.print()">打印 PDF</button>
+      </div>
+    </aside>
+
+    <!-- Main Visual Book Content -->
+    <main class="main-col">
+      <!-- Hero -->
+      <section class="hero">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <span class="eyebrow" style="margin-bottom:0;">TOPIC 06 · 模型核心架构与长上下文演进</span>
+          <a href="../../index.html" style="font-size:12px;font-weight:600;color:var(--c-blue);text-decoration:none;">← LLM 专题首页</a>
+        </div>
+        <h1>模型核心架构与长上下文演进：Attention 压缩、Sparse MoE、SSM Hybrid 与原生多模态原理图解</h1>
+        <p class="hero-lead">
+          从硬件访存墙与数值稳定性第一性原理出发，全文 <strong>12 张核心原理图</strong> 系统拆解现代大模型底座演进：覆盖 <strong>Decoder-Only Block 张量流与 SwiGLU/RMSNorm</strong>、<strong>MHA→GQA→MLA 低秩 KV 压缩与权重吸收</strong>、<strong>细粒度 Sparse MoE 与 Aux-Loss-Free 负载均衡</strong>、<strong>RoPE / NTK / YaRN 频段外推</strong>、<strong>StreamingLLM 与 NSA 原生稀疏注意力</strong>、<strong>FlashAttention-2/3 与 Ring Attention</strong>、<strong>Mamba-2 SSD 与 Hybrid 交错混合底座</strong>，以及 <strong>原生多模态 Early-Fusion 与 MTP / Block Diffusion / MoD</strong> 前沿推理友好架构。
+        </p>
+        <div class="kpi-strip">
+          <div class="kpi-item">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--c-blue);"></span>Attention KV-Cache 压缩杠杆</div>
+            <div class="kpi-val">MLA 潜向量缓存 → 较 MHA 压降 93%+ KV 显存</div>
+            <div class="kpi-sub">低秩联合投影 + 推理期权重吸收，彻底突破长序列 Decode 访存墙</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--c-teal);"></span>稀疏专家算力解耦</div>
+            <div class="kpi-val">Sparse MoE 激活率 5%~15% · 容量与 FLOPs 解耦</div>
+            <div class="kpi-sub">Shared + 细粒度 Routed Experts + 动态偏置无损负载均衡</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--c-amber);"></span>百万级上下文双轨底座</div>
+            <div class="kpi-val">YaRN + NSA + Ring Attn ‖ Hybrid SSM (3:1 / 7:1)</div>
+            <div class="kpi-sub">在 O(1) 线性状态显存与超长距离精准检索（NIAH）间取得最优平衡</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 0: ARCHITECTURE EVOLUTION PANORAMA -->
+      <section class="chapter" id="ch0">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-blue">00</span>
+            <div>
+              <h2 class="ch-title">大模型核心架构演进全景（Transformer → 稀疏与混合底座）</h2>
+              <div class="ch-sub">所有架构创新均围绕三大物理瓶颈展开：KV-Cache 显存带宽墙、稠密算力缩放瓶颈与 O(N²) 序列二次复杂度</div>
+            </div>
+          </div>
+          <span class="pill p-blue">图 01 · 演进全景</span>
+        </div>
+
+        <div class="svg-frame">
+          <svg viewBox="0 0 860 326" role="img" aria-label="大模型核心架构从原始 Transformer 到稀疏 MoE、长上下文与混合多模态底座演进全景图">
+            <!-- Stage 1 -->
+            <rect x="8" y="10" width="194" height="196" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+            <rect x="18" y="20" width="68" height="18" rx="4" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="27" y="33" class="s-tag" fill="var(--ui-muted-fg)">GEN 1</text>
+            <text x="18" y="56" class="s-h">现代 Decoder-Only</text>
+            <text x="18" y="72" class="s-t">原始 Enc-Dec → 统一自回归</text>
+            <line x1="18" y1="82" x2="192" y2="82" stroke="var(--ui-border)" />
+            <text x="18" y="100" class="s-m">标准组件定型：</text>
+            <text x="18" y="116" class="s-t">• Pre-RMSNorm 稳梯度</text>
+            <text x="18" y="132" class="s-t">• SwiGLU 门控非线性</text>
+            <text x="18" y="148" class="s-t">• RoPE 相对旋转位置</text>
+            <text x="18" y="164" class="s-t">• QK-Norm 抑制 Logit 爆</text>
+            <rect x="18" y="176" width="174" height="22" rx="4" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="26" y="191" class="s-tag" fill="var(--ui-muted-fg)">瓶颈：KV 暴涨 + 稠密 FLOPs</text>
+
+            <path d="M 202 108 L 222 108" stroke="var(--c-blue)" stroke-width="1.8" />
+            <polygon points="219,104 227,108 219,112" fill="var(--c-blue)" />
+
+            <!-- Stage 2 -->
+            <rect x="228" y="10" width="194" height="196" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.55" />
+            <rect x="238" y="20" width="68" height="18" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" />
+            <text x="247" y="33" class="s-tag" fill="var(--c-blue)">GEN 2</text>
+            <text x="238" y="56" class="s-h" fill="var(--c-blue)">KV 压缩 + 稀疏 MoE</text>
+            <text x="238" y="72" class="s-t">显存带宽与计算容量双解耦</text>
+            <line x1="238" y1="82" x2="412" y2="82" stroke="var(--c-blue)" stroke-opacity="0.25" />
+            <text x="238" y="100" class="s-m">核心架构突破：</text>
+            <text x="238" y="116" class="s-t">• MHA → MQA → GQA</text>
+            <text x="238" y="132" class="s-t">• MLA 低秩联合潜向量</text>
+            <text x="238" y="148" class="s-t">• Shared + 细粒度 MoE</text>
+            <text x="238" y="164" class="s-t">• Aux-Loss-Free 零损均衡</text>
+            <rect x="238" y="176" width="174" height="22" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-opacity="0.45" />
+            <text x="246" y="191" class="s-tag" fill="var(--c-blue)">收益：KV -93% · 算效 5×</text>
+
+            <path d="M 422 108 L 442 108" stroke="var(--c-teal)" stroke-width="1.8" />
+            <polygon points="439,104 447,108 439,112" fill="var(--c-teal)" />
+
+            <!-- Stage 3 -->
+            <rect x="448" y="10" width="194" height="196" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-opacity="0.55" />
+            <rect x="458" y="20" width="68" height="18" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+            <text x="467" y="33" class="s-tag" fill="var(--c-teal)">GEN 3</text>
+            <text x="458" y="56" class="s-h" fill="var(--c-teal)">百万级长上下文</text>
+            <text x="458" y="72" class="s-t">打破 O(N²) 算力与位置天花板</text>
+            <line x1="458" y1="82" x2="632" y2="82" stroke="var(--c-teal)" stroke-opacity="0.25" />
+            <text x="458" y="100" class="s-m">算法 × 硬件协同：</text>
+            <text x="458" y="116" class="s-t">• PI / NTK / YaRN 频段外推</text>
+            <text x="458" y="132" class="s-t">• StreamingLLM + 滑窗</text>
+            <text x="458" y="148" class="s-t">• NSA 硬件对齐原生稀疏</text>
+            <text x="458" y="164" class="s-t">• FlashAttn-3 + Ring Attn</text>
+            <rect x="458" y="176" width="174" height="22" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-opacity="0.45" />
+            <text x="466" y="191" class="s-tag" fill="var(--c-teal)">突破：128K → 1M~10M 上下文</text>
+
+            <path d="M 642 108 L 662 108" stroke="var(--c-violet)" stroke-width="1.8" />
+            <polygon points="659,104 667,108 659,112" fill="var(--c-violet)" />
+
+            <!-- Stage 4 -->
+            <rect x="668" y="10" width="184" height="196" rx="6" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-width="1.5" />
+            <rect x="678" y="20" width="68" height="18" rx="4" fill="var(--ui-card)" stroke="var(--c-violet)" />
+            <text x="687" y="33" class="s-tag" fill="var(--c-violet)">GEN 4</text>
+            <text x="678" y="56" class="s-h" fill="var(--c-violet)">混合与原生多模态</text>
+            <text x="678" y="72" class="s-t">线性状态 + 统一模态 + 推理友好</text>
+            <line x1="678" y1="82" x2="842" y2="82" stroke="var(--c-violet)" stroke-opacity="0.3" />
+            <text x="678" y="100" class="s-m">新一代统一底座：</text>
+            <text x="678" y="116" class="s-t">• Mamba-2 SSD 亚二次方</text>
+            <text x="678" y="132" class="s-t">• Hybrid Full+Linear 交错</text>
+            <text x="678" y="148" class="s-t">• Early-Fusion 图文音统一</text>
+            <text x="678" y="164" class="s-t">• MTP / Block Diffusion</text>
+            <rect x="678" y="176" width="164" height="22" rx="4" fill="var(--ui-card)" stroke="var(--c-violet)" stroke-opacity="0.5" />
+            <text x="685" y="191" class="s-tag" fill="var(--c-violet)">方向：训推一体自适应底座</text>
+
+            <!-- Bottom Co-design Pillar -->
+            <rect x="8" y="220" width="844" height="96" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+            <text x="20" y="240" class="s-h">底层驱动力：硬件微架构与算法共同演化（Hardware-Algorithm Co-Design）</text>
+
+            <rect x="20" y="252" width="264" height="52" rx="5" fill="var(--tint-rose)" />
+            <text x="30" y="269" class="s-m" fill="var(--c-rose)">① 访存带宽墙（Memory Wall）</text>
+            <text x="30" y="285" class="s-t">Decode 阶段受限 HBM 带宽 → 催生 GQA / MLA /</text>
+            <text x="30" y="298" class="s-t">Hybrid SSM 与 MTP 一次访存产出多 Token</text>
+
+            <rect x="298" y="252" width="264" height="52" rx="5" fill="var(--tint-amber)" />
+            <text x="308" y="269" class="s-m" fill="var(--c-amber)">② Tensor Core 对齐约束</text>
+            <text x="308" y="285" class="s-t">非结构化稀疏难吃满算力 → 催生块级对齐的</text>
+            <text x="308" y="298" class="s-t">NSA、Mamba-2 SSD 分块矩阵与细粒度 MoE</text>
+
+            <rect x="576" y="252" width="264" height="52" rx="5" fill="var(--tint-blue)" />
+            <text x="586" y="269" class="s-m" fill="var(--c-blue)">③ 跨卡通信与数值精度边界</text>
+            <text x="586" y="285" class="s-t">FP8 / 万卡训练易发散 → 催生 QK-Norm、</text>
+            <text x="586" y="298" class="s-t">Ring Attention 流水与无损动态路由均衡</text>
+          </svg>
+        </div>
+
+        <div class="takeaway-row">
+          <div class="tk-card"><div class="tk-kicker k-pain">为什么主流底座全收敛到 Decoder-Only</div>相比 Encoder-Decoder，Decoder-Only 在单一因果自回归目标下天然统一了预训练、上下文学习（ICL）与长思维链生成，无 Encoder/Decoder 算力配比失衡，且全层共享同构 KV-Cache 复用机制。</div>
+          <div class="tk-card"><div class="tk-kicker k-mech">架构演进的核心标尺：算术强度与有效容量</div>任何新架构能否规模化落地，不取决于理论参数量或单点 PPL，而取决于在 <strong>Tensor Core 块矩阵计算（GEMM）</strong>、<strong>HBM KV 访存量</strong> 与 <strong>All-to-All / Ring 通信掩盖</strong> 三者间的全局帕累托最优。</div>
+          <div class="tk-card"><div class="tk-kicker k-trade">没有单一“银弹”替代 Attention</div>纯线性/SSM 架构在超长程精准拷贝（Needle-in-a-Haystack）上仍弱于 Full Attention；当前工业界前沿正收敛于 <strong>“压缩/稀疏注意力 + 细粒度 MoE + 交错线性状态”</strong> 的复合底座形态。</div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 1: TRANSFORMER BLOCK, ATTENTION COMPRESSION & SPARSE MOE -->
+      <section class="chapter" id="ch1">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-blue">01</span>
+            <div>
+              <h2 class="ch-title">现代 Transformer Block、注意力 KV 压缩与 Sparse MoE</h2>
+              <div class="ch-sub">精算单层张量维度与 FLOPs 账本，拆解 MLA 低秩潜向量权重吸收及细粒度 MoE 无损均衡路由</div>
+            </div>
+          </div>
+          <span class="pill p-blue">图 02 ~ 图 04 · 底座算子与稀疏</span>
+        </div>
+
+        <!-- SVG 02 (1A): Modern Decoder-Only Transformer Block -->
+        <div class="visual-block" id="v1a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 02</span>
+              <h3 class="vb-title">现代 Decoder-Only Transformer Block 内部张量流与算子拆解</h3>
+            </div>
+            <span class="vb-caption">完整标注 Pre-RMSNorm、QK-Norm、RoPE、Causal Attention 与 SwiGLU（d_ff ≈ 8/3 d）的张量维度与算力占比</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 342" role="img" aria-label="现代 Decoder-Only Transformer Block 内部张量流、参数占比与 FLOPs 分布图">
+              <!-- Input Tensor -->
+              <rect x="10" y="138" width="76" height="54" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="24" y="160" class="s-m">输入 X</text>
+              <text x="17" y="178" class="s-tag" fill="var(--ui-muted-fg)">[B, S, d]</text>
+
+              <!-- Split to Attention branch & Residual 1 -->
+              <path d="M 86 165 L 106 165" stroke="var(--ui-muted-fg)" stroke-width="1.6" />
+              <!-- Residual 1 arc above Attention -->
+              <path d="M 96 165 L 96 22 L 424 22 L 424 148" fill="none" stroke="var(--c-teal)" stroke-width="1.5" stroke-dasharray="4 2" />
+              <polygon points="420,145 428,145 424,152" fill="var(--c-teal)" />
+              <text x="210" y="16" class="s-tag" fill="var(--c-teal)">残差直连 1（恒等梯度高速通道）</text>
+
+              <!-- Attention Sub-block Container -->
+              <rect x="106" y="34" width="296" height="260" rx="7" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.45" />
+              <text x="118" y="54" class="s-h" fill="var(--c-blue)">Attention 子层（~1/3 参数）</text>
+
+              <!-- Pre-RMSNorm 1 -->
+              <rect x="118" y="64" width="272" height="32" rx="5" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="128" y="84" class="s-m">Pre-RMSNorm</text>
+              <text x="236" y="84" class="s-tag" fill="var(--c-blue)">x / RMS(x) · γ</text>
+
+              <path d="M 254 96 L 254 110" stroke="var(--c-blue)" stroke-width="1.5" />
+              <polygon points="250,107 258,107 254,113" fill="var(--c-blue)" />
+
+              <!-- QKV Projection -->
+              <rect x="118" y="114" width="84" height="44" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="128" y="132" class="s-m" fill="var(--c-blue)">W_Q 投影</text>
+              <text x="124" y="149" class="s-tag" fill="var(--ui-muted-fg)">[n_h,S,d_h]</text>
+
+              <rect x="212" y="114" width="84" height="44" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="222" y="132" class="s-m" fill="var(--c-teal)">W_K 投影</text>
+              <text x="217" y="149" class="s-tag" fill="var(--ui-muted-fg)">[n_kv,S,d_h]</text>
+
+              <rect x="306" y="114" width="84" height="44" rx="4" fill="var(--ui-card)" stroke="var(--c-amber)" />
+              <text x="316" y="132" class="s-m" fill="var(--c-amber)">W_V 投影</text>
+              <text x="311" y="149" class="s-tag" fill="var(--ui-muted-fg)">[n_kv,S,d_h]</text>
+
+              <!-- QK-Norm & RoPE bar -->
+              <rect x="118" y="166" width="178" height="28" rx="4" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="126" y="184" class="s-tag" fill="var(--c-violet)">QK-Norm + RoPE(m) 旋转注入</text>
+              <path d="M 348 158 L 348 202" stroke="var(--c-amber)" stroke-width="1.4" />
+              <path d="M 207 194 L 207 202" stroke="var(--c-violet)" stroke-width="1.4" />
+
+              <!-- Scaled Dot-Product Attention -->
+              <rect x="118" y="202" width="272" height="36" rx="5" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-width="1.4" />
+              <text x="128" y="219" class="s-m" fill="var(--c-blue)">Causal FlashAttention</text>
+              <text x="128" y="233" class="s-tag" fill="var(--ui-muted-fg)">softmax(Q·K^T / √d_h + M_causal) · V</text>
+
+              <!-- Output Proj W_O -->
+              <rect x="118" y="248" width="272" height="34" rx="5" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="128" y="269" class="s-m">W_O 输出投影</text>
+              <text x="216" y="269" class="s-tag" fill="var(--c-blue)">[B,S,n_h·d_h] → [B,S,d]</text>
+
+              <!-- Add 1 circle -->
+              <path d="M 402 165 L 412 165" stroke="var(--c-blue)" stroke-width="1.6" />
+              <circle cx="424" cy="165" r="12" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-width="1.8" />
+              <text x="420" y="170" class="s-h" fill="var(--c-teal)">+</text>
+
+              <!-- Connector Add 1 to FFN + Residual 2 -->
+              <path d="M 436 165 L 456 165" stroke="var(--ui-muted-fg)" stroke-width="1.6" />
+              <path d="M 446 165 L 446 22 L 732 22 L 732 148" fill="none" stroke="var(--c-teal)" stroke-width="1.5" stroke-dasharray="4 2" />
+              <polygon points="728,145 736,145 732,152" fill="var(--c-teal)" />
+              <text x="540" y="16" class="s-tag" fill="var(--c-teal)">残差直连 2（Pre-Norm 双主干）</text>
+
+              <!-- SwiGLU FFN Container -->
+              <rect x="456" y="34" width="256" height="260" rx="7" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-opacity="0.5" />
+              <text x="468" y="54" class="s-h" fill="var(--c-amber)">SwiGLU FFN 子层（~2/3 参数）</text>
+
+              <!-- Pre-RMSNorm 2 -->
+              <rect x="468" y="64" width="232" height="32" rx="5" fill="var(--ui-card)" stroke="var(--c-amber)" />
+              <text x="478" y="84" class="s-m">Pre-RMSNorm</text>
+              <text x="580" y="84" class="s-tag" fill="var(--c-amber)">[B, S, d]</text>
+
+              <path d="M 584 96 L 584 110" stroke="var(--c-amber)" stroke-width="1.5" />
+              <polygon points="580,107 588,107 584,113" fill="var(--c-amber)" />
+
+              <!-- Gate & Up Projections -->
+              <rect x="468" y="114" width="110" height="46" rx="4" fill="var(--ui-card)" stroke="var(--c-amber)" />
+              <text x="478" y="132" class="s-m" fill="var(--c-amber)">W_gate 投影</text>
+              <text x="476" y="149" class="s-tag" fill="var(--ui-muted-fg)">d → d_ff (8/3 d)</text>
+
+              <rect x="590" y="114" width="110" height="46" rx="4" fill="var(--ui-card)" stroke="var(--c-amber)" />
+              <text x="600" y="132" class="s-m" fill="var(--c-amber)">W_up 投影</text>
+              <text x="598" y="149" class="s-tag" fill="var(--ui-muted-fg)">d → d_ff (8/3 d)</text>
+
+              <!-- SiLU & Hadamard multiply -->
+              <rect x="468" y="170" width="232" height="34" rx="5" fill="var(--ui-card)" stroke="var(--c-rose)" />
+              <text x="478" y="191" class="s-tag" fill="var(--c-rose)">SiLU(x·W_gate) ⊙ (x·W_up)</text>
+
+              <path d="M 584 204 L 584 218" stroke="var(--c-amber)" stroke-width="1.5" />
+              <polygon points="580,215 588,215 584,221" fill="var(--c-amber)" />
+
+              <!-- W_down -->
+              <rect x="468" y="222" width="232" height="36" rx="5" fill="var(--ui-card)" stroke="var(--c-amber)" />
+              <text x="478" y="239" class="s-m" fill="var(--c-amber)">W_down 回投矩阵</text>
+              <text x="478" y="253" class="s-tag" fill="var(--ui-muted-fg)">[B, S, d_ff] → [B, S, d]</text>
+
+              <text x="468" y="280" class="s-t">三矩阵 d_ff≈8/3 d 等参对齐旧版 4d 两矩阵</text>
+
+              <!-- Add 2 circle -->
+              <path d="M 712 165 L 720 165" stroke="var(--c-amber)" stroke-width="1.6" />
+              <circle cx="732" cy="165" r="12" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-width="1.8" />
+              <text x="728" y="170" class="s-h" fill="var(--c-teal)">+</text>
+
+              <!-- Output Tensor -->
+              <path d="M 744 165 L 764 165" stroke="var(--ui-muted-fg)" stroke-width="1.6" />
+              <polygon points="761,161 769,165 761,169" fill="var(--ui-muted-fg)" />
+              <rect x="770" y="138" width="80" height="54" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="782" y="160" class="s-m" fill="var(--c-teal)">输出 X'</text>
+              <text x="777" y="178" class="s-tag" fill="var(--c-teal)">[B, S, d]</text>
+
+              <!-- Bottom Accounting Strip -->
+              <rect x="10" y="304" width="840" height="30" rx="5" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="22" y="323" class="s-tag" fill="var(--c-blue)">单层参数账本（MHA+SwiGLU）：4d² (Attn) + 8d² (FFN) = 12d²</text>
+              <text x="454" y="323" class="s-tag" fill="var(--c-amber)">单层前向 FLOPs ≈ 24·B·S·d² + 4·B·S²·d</text>
+            </svg>
+          </div>
+
+          <div class="formula-strip">
+            <div class="formula-card">
+              <div><strong>单层参数量（Dense GQA + SwiGLU）</strong></div>
+              <div class="formula-eq">P_layer = 2d²(1 + g/n_h) + 3·d·d_ff</div>
+              <div>当采用 GQA（<code class="ic">g &lt; n_h</code>）时，Attention 参数占比进一步收缩至 ~22%~28%，FFN 承担约 75% 知识存储容量。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>SwiGLU 门控隐藏维换算</strong></div>
+              <div class="formula-eq">d_ff = align_256( (8/3) · d )</div>
+              <div>三矩阵（Gate/Up/Down）将隐藏维从 <code class="ic">4d</code> 压到 <code class="ic">8/3 d</code>，保持总参数 <code class="ic">8d²</code> 不变并对齐 128/256 满足 Tensor Core 访存对齐。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>二次项与线性项拐点序列长</strong></div>
+              <div class="formula-eq">S_cross = 6 · d（典型 70B 约 S ≈ 48K）</div>
+              <div>当序列长度 <code class="ic">S &lt; 6d</code> 时投影 GEMM 主导计算；一旦跨过 <code class="ic">6d</code>，<code class="ic">4BS²d</code> 的 Attention 二次计算反超成为主瓶颈。</div>
+            </div>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-mech">为什么现代模型普遍去掉 Linear Bias</div>LLaMA、DeepSeek 与 Qwen 等架构在 FFN 和大部分投影层移除偏置项 <code class="ic">b</code>（仅少数保留 QKV Bias 以增强外推），可减少小算子访存碎片并提升超深网络稳定性。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">Attention 与 FFN 的分工本质</div>Attention 负责<strong>跨 Token 信息路由与上下文动态搬运</strong>，而 SwiGLU FFN 充当<strong>键值记忆网络（Key-Value Memory）</strong>存储世界事实知识；这也是 MoE 优先稀疏化 FFN 的根本原因。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">Tensor Core 维度的硬件对齐律</div>在 H100 / B200 的 FP8/BF16 WGMMA 指令下，<code class="ic">d_h</code>（通常 128）、<code class="ic">d_ff</code> 与词表大小均须对齐至 128 或 256 的整数倍，否则 Tile 边界补零将直接损失 10%~20% MFU。</div>
+          </div>
+        </div>
+
+        <!-- SVG 03 (1B): Attention Evolution & MLA -->
+        <div class="visual-block" id="v1b">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 03</span>
+              <h3 class="vb-title">注意力演进与 KV-Cache 压缩：MHA → MQA → GQA → MLA（Multi-Head Latent Attention）</h3>
+            </div>
+            <span class="vb-caption">对比四种注意力的单 Token KV 显存占用，重点拆解 MLA 低秩联合潜向量、解耦 RoPE 与推理期权重吸收变换</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 356" role="img" aria-label="MHA、MQA、GQA 与 MLA 注意力演进及低秩潜向量权重吸收原理图">
+              <!-- Top 4 Comparison Cards -->
+              <!-- MHA -->
+              <rect x="8" y="8" width="198" height="148" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="18" y="27" class="s-h">① MHA（多头）</text>
+              <text x="18" y="42" class="s-t">每个 Q 头独享独立 K/V 头</text>
+              <!-- 4 Q heads -->
+              <rect x="18" y="52" width="36" height="16" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="29" y="64" class="s-tag" fill="var(--c-blue)">Q1</text>
+              <rect x="60" y="52" width="36" height="16" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="71" y="64" class="s-tag" fill="var(--c-blue)">Q2</text>
+              <rect x="102" y="52" width="36" height="16" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="113" y="64" class="s-tag" fill="var(--c-blue)">Q3</text>
+              <rect x="144" y="52" width="36" height="16" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="155" y="64" class="s-tag" fill="var(--c-blue)">Q4</text>
+              <!-- 4 lines -->
+              <path d="M 36 68 L 36 82 M 78 68 L 78 82 M 120 68 L 120 82 M 162 68 L 162 82" stroke="var(--ui-muted-fg)" stroke-width="1.3" />
+              <!-- 4 KV heads -->
+              <rect x="18" y="82" width="36" height="18" rx="3" fill="var(--tint-rose)" stroke="var(--c-rose)" /><text x="24" y="95" class="s-tag" fill="var(--c-rose)">KV1</text>
+              <rect x="60" y="82" width="36" height="18" rx="3" fill="var(--tint-rose)" stroke="var(--c-rose)" /><text x="66" y="95" class="s-tag" fill="var(--c-rose)">KV2</text>
+              <rect x="102" y="82" width="36" height="18" rx="3" fill="var(--tint-rose)" stroke="var(--c-rose)" /><text x="108" y="95" class="s-tag" fill="var(--c-rose)">KV3</text>
+              <rect x="144" y="82" width="36" height="18" rx="3" fill="var(--tint-rose)" stroke="var(--c-rose)" /><text x="150" y="95" class="s-tag" fill="var(--c-rose)">KV4</text>
+              <text x="18" y="122" class="s-tag" fill="var(--c-rose)">KV/tok = 2 · n_h · d_h</text>
+              <text x="18" y="140" class="s-t">表达力最强，但 KV 显存最大</text>
+
+              <!-- MQA -->
+              <rect x="218" y="8" width="198" height="148" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="228" y="27" class="s-h">② MQA（多查询）</text>
+              <text x="228" y="42" class="s-t">所有 Q 头共享唯一 1 组 KV</text>
+              <rect x="228" y="52" width="36" height="16" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="239" y="64" class="s-tag" fill="var(--c-blue)">Q1</text>
+              <rect x="270" y="52" width="36" height="16" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="281" y="64" class="s-tag" fill="var(--c-blue)">Q2</text>
+              <rect x="312" y="52" width="36" height="16" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="323" y="64" class="s-tag" fill="var(--c-blue)">Q3</text>
+              <rect x="354" y="52" width="36" height="16" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="365" y="64" class="s-tag" fill="var(--c-blue)">Q4</text>
+              <path d="M 246 68 L 309 82 M 288 68 L 309 82 M 330 68 L 309 82 M 372 68 L 309 82" stroke="var(--ui-muted-fg)" stroke-width="1.2" />
+              <rect x="279" y="82" width="60" height="18" rx="3" fill="var(--tint-amber)" stroke="var(--c-amber)" /><text x="292" y="95" class="s-tag" fill="var(--c-amber)">KV_all</text>
+              <text x="228" y="122" class="s-tag" fill="var(--c-amber)">KV/tok = 2 · d_h (1/n_h)</text>
+              <text x="228" y="140" class="s-t">极省显存，但质量与收敛受损</text>
+
+              <!-- GQA -->
+              <rect x="428" y="8" width="198" height="148" rx="6" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-opacity="0.6" />
+              <text x="438" y="27" class="s-h" fill="var(--c-teal)">③ GQA（分组查询）</text>
+              <text x="438" y="42" class="s-t">Q 头按 g 组共享（如 8:1）</text>
+              <rect x="438" y="52" width="36" height="16" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="449" y="64" class="s-tag" fill="var(--c-blue)">Q1</text>
+              <rect x="480" y="52" width="36" height="16" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="491" y="64" class="s-tag" fill="var(--c-blue)">Q2</text>
+              <rect x="522" y="52" width="36" height="16" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="533" y="64" class="s-tag" fill="var(--c-blue)">Q3</text>
+              <rect x="564" y="52" width="36" height="16" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" /><text x="575" y="64" class="s-tag" fill="var(--c-blue)">Q4</text>
+              <path d="M 456 68 L 477 82 M 498 68 L 477 82 M 540 68 L 561 82 M 582 68 L 561 82" stroke="var(--c-teal)" stroke-width="1.3" />
+              <rect x="451" y="82" width="52" height="18" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="464" y="95" class="s-tag" fill="var(--c-teal)">KV_g1</text>
+              <rect x="535" y="82" width="52" height="18" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="548" y="95" class="s-tag" fill="var(--c-teal)">KV_g2</text>
+              <text x="438" y="122" class="s-tag" fill="var(--c-teal)">KV/tok = 2 · g · d_h</text>
+              <text x="438" y="140" class="s-t">主流平衡点（LLaMA-3 / Qwen）</text>
+
+              <!-- MLA -->
+              <rect x="638" y="8" width="214" height="148" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <text x="648" y="27" class="s-h" fill="var(--c-blue)">④ MLA（多头潜注意力）</text>
+              <text x="648" y="42" class="s-t">低秩联合压缩 + 解耦 RoPE</text>
+              <rect x="648" y="52" width="194" height="18" rx="3" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="660" y="65" class="s-tag" fill="var(--c-blue)">仅缓存潜向量 c_t^{KV} + k_t^R</text>
+              <path d="M 745 70 L 745 82" stroke="var(--c-blue)" stroke-width="1.5" />
+              <rect x="648" y="82" width="128" height="18" rx="3" fill="var(--tint-teal)" stroke="var(--c-teal)" /><text x="658" y="95" class="s-tag" fill="var(--c-teal)">c_t^{KV} (d_c=512)</text>
+              <rect x="782" y="82" width="60" height="18" rx="3" fill="var(--tint-violet)" stroke="var(--c-violet)" /><text x="789" y="95" class="s-tag" fill="var(--c-violet)">k^R (64)</text>
+              <text x="648" y="122" class="s-tag" fill="var(--c-blue)">KV/tok = d_c + d_R ≈ 576</text>
+              <text x="648" y="140" class="s-t">比 MHA 降 93%+，效果反超 MHA</text>
+
+              <!-- Bottom Panel: MLA Deep Dive & Weight Absorption -->
+              <rect x="8" y="168" width="844" height="180" rx="7" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-opacity="0.55" />
+              <text x="20" y="189" class="s-h" fill="var(--c-blue)">MLA 核心数学机制：低秩联合压缩、Decoupled RoPE 解耦与推理期权重吸收（Weight Absorption）</text>
+
+              <!-- Left: Low-rank compression & Decoupled RoPE -->
+              <rect x="20" y="200" width="400" height="136" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="30" y="218" class="s-m">A. 训练/Prefill 期联合压缩与解耦位置编码</text>
+
+              <rect x="30" y="246" width="54" height="36" rx="4" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="48" y="268" class="s-m">h_t</text>
+
+              <!-- Paths from h_t -->
+              <path d="M 84 256 L 106 238 L 116 238" fill="none" stroke="var(--c-teal)" stroke-width="1.4" />
+              <path d="M 84 272 L 106 296 L 116 296" fill="none" stroke="var(--c-violet)" stroke-width="1.4" />
+
+              <!-- KV Latent Cache box -->
+              <rect x="116" y="224" width="118" height="34" rx="4" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.5" />
+              <text x="123" y="239" class="s-tag" fill="var(--c-teal)">W_DKV → c_t^KV</text>
+              <text x="123" y="253" class="s-t">★ 写入 KV Cache</text>
+
+              <!-- Up-proj K & V -->
+              <path d="M 234 235 L 254 235 M 234 247 L 254 265" fill="none" stroke="var(--c-teal)" stroke-width="1.3" />
+              <rect x="256" y="222" width="152" height="24" rx="3" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="262" y="238" class="s-tag" fill="var(--c-teal)">W_UK → k_t^C (内容K)</text>
+              <rect x="256" y="252" width="152" height="24" rx="3" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="262" y="268" class="s-tag" fill="var(--c-teal)">W_UV → v_t^C (内容V)</text>
+
+              <!-- Decoupled RoPE branch -->
+              <rect x="116" y="284" width="292" height="40" rx="4" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="124" y="300" class="s-tag" fill="var(--c-violet)">Decoupled RoPE：k_t^R = RoPE(W_KR·h_t)</text>
+              <text x="124" y="316" class="s-t">单独低维头携带位置信息，防 RoPE 破坏矩阵结合律</text>
+
+              <!-- Right: Inference Weight Absorption -->
+              <rect x="434" y="200" width="406" height="136" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.45" />
+              <text x="446" y="218" class="s-m" fill="var(--c-blue)">B. Decode 推理期权重吸收（免显式展开 K / V）</text>
+
+              <rect x="446" y="228" width="382" height="46" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="456" y="245" class="s-tag" fill="var(--c-blue)">1. W_UK 吸收进 Q 侧投影（矩阵乘法结合律）：</text>
+              <text x="456" y="264" class="s-tag" fill="var(--ui-card-fg)">(q_t^C)^T(W_UK·c_j) = (W_UK^T·q_t^C)^T · c_j</text>
+
+              <rect x="446" y="282" width="382" height="46" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="456" y="299" class="s-tag" fill="var(--c-teal)">2. W_UV 吸收进输出投影 W_O（直接对 c_j 加权）：</text>
+              <text x="456" y="318" class="s-tag" fill="var(--ui-card-fg)">W_O·(Σ α_tj W_UV·c_j) = (W_O·W_UV)·Σ α_tj·c_j</text>
+            </svg>
+          </div>
+
+          <div class="formula-strip">
+            <div class="formula-card">
+              <div><strong>MLA 单层单 Token KV 显存（BF16）</strong></div>
+              <div class="formula-eq">Mem_MLA = 2 · (d_c + d_R) Bytes</div>
+              <div>例（DeepSeek-V3 128 头）：<code class="ic">d_c=512, d_R=64</code>，单层仅 1.15KB/tok，等效约 2.25 个 GQA KV 头却保留 128 头完整表征。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>为什么必须 Decoupled RoPE</strong></div>
+              <div class="formula-eq">q^T R_{t-j} (W^{UK} c_j) ≠ (q^T W^{UK}) c_j</div>
+              <div>旋转矩阵 <code class="ic">R_{t-j}</code> 夹在 <code class="ic">q</code> 与 <code class="ic">W^{UK}</code> 间且随位置变化，无法离线吸收；拆分出独立 64 维 <code class="ic">k^R</code> 后内容分支即可完全吸收。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>Prefill vs Decode 算子双形态</strong></div>
+              <div class="formula-eq">Prefill: 展开 MHA 算 · Decode: 吸收 MQA 算</div>
+              <div>Prefill 长序列直接展开用 FlashAttn 算力最优；Decode 切吸收模式转为超大头维（576）的 MQA，极限压榨算术强度。</div>
+            </div>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">GQA 在超大 TP 切分下的隐性浪费</div>当 GQA 仅有 8 个 KV 头但推理使用 <code class="ic">TP=16</code> 时，每张卡不得不复制重复的 KV 头，导致跨卡 KV 显存翻倍；而 <strong>MLA 缓存的是跨头共享的唯一潜向量</strong>，与 Data-Parallel Attention（DP-Attn）协同几乎零冗余。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">MLA 对 KV 显存与吞吐的双重收益</div>在 128K 长上下文下，KV 压缩 10×~15× 不仅让单机能放下 10 倍并发 Batch Size，更将 Decode 阶段原本严重的 Memory-Bound 推向更高算术强度，成倍抬升集群总吞吐（tok/s）。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">工程落地代价与内核定制</div>MLA 吸收形态的 <code class="ic">Q·c^{KV}</code> 呈现“超大头维 576 + 仅 1 个共享 KV 头”的独特形状，需配合 <strong>FlashMLA / FlashInfer</strong> 定制分块内核与 FP8 潜向量量化才能跑满 H800/H100 带宽。</div>
+          </div>
+        </div>
+
+        <!-- SVG 04 (1C): Sparse MoE & Aux-Loss-Free Load Balancing -->
+        <div class="visual-block" id="v1c">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 04</span>
+              <h3 class="vb-title">Sparse MoE 稀疏专家架构、细粒度路由与 Aux-Loss-Free 负载均衡</h3>
+            </div>
+            <span class="vb-caption">对比 Dense FFN 与细粒度 Shared+Routed Sparse MoE，解析专家坍塌及动态路由偏置如何消除辅助损失冲突</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 340" role="img" aria-label="Sparse MoE 细粒度稀疏专家架构与 Aux-Loss-Free 动态偏置负载均衡原理图">
+              <!-- Left Panel: Fine-Grained Sparse MoE Architecture -->
+              <rect x="8" y="8" width="440" height="324" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="29" class="s-h">① 细粒度 Sparse MoE（Shared + Fine-Grained Routed Experts）</text>
+
+              <!-- Input Token h_t -->
+              <rect x="166" y="42" width="124" height="28" rx="4" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="180" y="60" class="s-m">Token 隐状态 h_t</text>
+
+              <!-- Split paths: Left Shared, Right Router -->
+              <path d="M 228 70 L 228 84 L 78 84 L 78 100" fill="none" stroke="var(--c-teal)" stroke-width="1.5" />
+              <polygon points="74,97 82,97 78,103" fill="var(--c-teal)" />
+              <path d="M 228 84 L 306 84 L 306 100" fill="none" stroke="var(--c-blue)" stroke-width="1.5" />
+              <polygon points="302,97 310,97 306,103" fill="var(--c-blue)" />
+
+              <!-- Shared Experts (Always Active) -->
+              <rect x="20" y="104" width="116" height="140" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="30" y="123" class="s-m" fill="var(--c-teal)">Shared Experts</text>
+              <text x="30" y="138" class="s-t">常驻激活 (1~2 个)</text>
+              <rect x="30" y="148" width="96" height="28" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="42" y="166" class="s-tag" fill="var(--c-teal)">Shared FFN 1</text>
+              <rect x="30" y="182" width="96" height="28" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="42" y="200" class="s-tag" fill="var(--c-teal)">Shared FFN 2</text>
+              <text x="30" y="232" class="s-t">沉淀跨领域通用知识</text>
+
+              <!-- Router Box -->
+              <rect x="150" y="104" width="286" height="46" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="160" y="122" class="s-m" fill="var(--c-blue)">Top-K Router（Sigmoid 亲和度 + 节点限流）</text>
+              <text x="160" y="139" class="s-tag" fill="var(--ui-card-fg)">s_it = σ(h_t · e_i) → 选 Top-K (8/256)</text>
+
+              <!-- Routed Experts Grid -->
+              <path d="M 192 150 L 192 168 M 258 150 L 258 168 M 324 150 L 324 168 M 390 150 L 390 168" stroke="var(--c-blue)" stroke-width="1.3" stroke-dasharray="3 2" />
+              <rect x="150" y="168" width="64" height="76" rx="4" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.6" />
+              <text x="163" y="187" class="s-tag" fill="var(--c-blue)">Exp #1</text>
+              <text x="160" y="205" class="s-t">★ 激活</text>
+              <text x="158" y="224" class="s-tag" fill="var(--c-blue)">g=0.42</text>
+
+              <rect x="224" y="168" width="64" height="76" rx="4" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="237" y="187" class="s-tag" fill="var(--ui-muted-fg)">Exp #2</text>
+              <text x="236" y="205" class="s-t">休眠</text>
+              <text x="236" y="224" class="s-t">0 FLOP</text>
+
+              <rect x="298" y="168" width="64" height="76" rx="4" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.6" />
+              <text x="311" y="187" class="s-tag" fill="var(--c-blue)">Exp #3</text>
+              <text x="308" y="205" class="s-t">★ 激活</text>
+              <text x="306" y="224" class="s-tag" fill="var(--c-blue)">g=0.31</text>
+
+              <rect x="372" y="168" width="64" height="76" rx="4" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="380" y="187" class="s-tag" fill="var(--ui-muted-fg)">Exp #N</text>
+              <text x="384" y="205" class="s-t">休眠</text>
+              <text x="380" y="224" class="s-t">细粒度小</text>
+
+              <!-- Combine Output -->
+              <path d="M 78 244 L 78 264 L 228 264 M 182 244 L 182 264 M 330 244 L 330 264 L 228 264 L 228 276" fill="none" stroke="var(--c-teal)" stroke-width="1.5" />
+              <polygon points="224,273 232,273 228,279" fill="var(--c-teal)" />
+
+              <rect x="20" y="280" width="416" height="38" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="30" y="297" class="s-tag" fill="var(--c-teal)">h'_t = h_t + Σ FFN_sh(h_t) + Σ_{TopK} g_it·FFN_i(h_t)</text>
+              <text x="30" y="312" class="s-t">细粒度拆分（如 256×小专家）大幅提升组合空间与专家专业度</text>
+
+              <!-- Right Panel: Collapse vs Aux-Loss-Free Balancing -->
+              <rect x="462" y="8" width="390" height="324" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="474" y="29" class="s-h">② 专家坍塌痛点 vs Aux-Loss-Free 无损均衡</text>
+
+              <!-- Top Sub: Traditional Aux Loss Conflict -->
+              <rect x="474" y="42" width="366" height="114" rx="6" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.55" />
+              <text x="484" y="61" class="s-m" fill="var(--c-rose)">传统痛点：路由坍塌 &amp; 辅助损失梯度冲突</text>
+              <!-- Skewed bars -->
+              <rect x="484" y="72" width="110" height="14" rx="2" fill="var(--c-rose)" fill-opacity="0.7" />
+              <text x="600" y="83" class="s-t">热点专家过载 → Token Dropping</text>
+              <rect x="484" y="92" width="24" height="14" rx="2" fill="var(--ui-muted-fg)" fill-opacity="0.4" />
+              <text x="514" y="103" class="s-t">冷门专家饥饿死锁（算力空转）</text>
+              <text x="484" y="126" class="s-tag" fill="var(--c-rose)">旧解法：L_total = L_LM + α · L_aux</text>
+              <text x="484" y="144" class="s-t">弊端：α 大则干扰语言建模精度，α 小则无法均衡</text>
+
+              <!-- Arrow down -->
+              <path d="M 657 156 L 657 172" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="653,169 661,169 657,175" fill="var(--c-teal)" />
+
+              <!-- Bottom Sub: Aux-Loss-Free Dynamic Bias -->
+              <rect x="474" y="176" width="366" height="144" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.4" />
+              <text x="484" y="195" class="s-m" fill="var(--c-teal)">新范式：Aux-Loss-Free 动态路由偏置（Dynamic Bias）</text>
+
+              <rect x="484" y="205" width="346" height="44" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="494" y="222" class="s-tag" fill="var(--c-blue)">1. Top-K 选路（含偏置）：TopK( s_{i,t} + b_i )</text>
+              <text x="494" y="239" class="s-tag" fill="var(--c-teal)">2. 门控加权（纯净原值）：g_{i,t} = norm( s_{i,t} )</text>
+
+              <rect x="484" y="256" width="346" height="54" rx="4" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="494" y="273" class="s-m">3. 闭环反馈更新（无梯度反传）：</text>
+              <text x="494" y="289" class="s-tag" fill="var(--c-amber)">过载专家: b_i ← b_i − γ   |   欠载专家: b_i ← b_i + γ</text>
+              <text x="494" y="303" class="s-t">结果：零辅助损失冲突 · 零 Token Dropping · 更高收敛精度</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-mech">细粒度 MoE 的组合爆炸优势</div>将 8 个大专家拆分为 64~256 个小专家并同步提升 Top-K（如 2→8），在<strong>激活参数与 FLOPs 完全不变</strong>的前提下，专家组合数从 <code class="ic">C(8,2)=28</code> 暴涨至 <code class="ic">C(256,8)≈4×10¹⁴</code>，显著减少跨专家知识冗余。</div>
+            <div class="tk-card"><div class="tk-kicker k-pain">为什么 Shared Experts 必不可少</div>如果没有常驻 Shared Experts，所有 Routed Experts 都会被迫重复学习标点、基础语法等高频共性知识；抽离 Shared Experts 后，Routed Experts 得以真正专攻代码、数理、多语种等细分领域。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">Node-Limited Routing 控制通信墙</div>在跨机专家并行（EP）下，若单个 Token 的 Top-8 专家随机散落 8 台机器会引发严重 IB All-to-All 拥塞；采用 <strong>Device/Node-Limited Routing（如限选最多 M=4 节点）</strong> 可将跨机通信量压低一半且几乎无损精度。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 2: MILLION-TOKEN LONG-CONTEXT EVOLUTION -->
+      <section class="chapter" id="ch2">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-teal">02</span>
+            <div>
+              <h2 class="ch-title">百万级长上下文演进：位置外推、原生稀疏与硬件执行边界</h2>
+              <div class="ch-sub">打通“看得远（RoPE/YaRN）→ 算得省（StreamingLLM/NSA）→ 跑得满（FlashAttn-3/Ring Attention）”三位一体链路</div>
+            </div>
+          </div>
+          <span class="pill p-teal">图 05 ~ 图 07 · 长上下文三位一体</span>
+        </div>
+
+        <!-- SVG 05 (2A): RoPE, PI, NTK-Aware, YaRN -->
+        <div class="visual-block" id="v2a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 05</span>
+              <h3 class="vb-title">位置编码数学本质与长上下文外推（RoPE / PI / NTK-Aware / YaRN）</h3>
+            </div>
+            <span class="vb-caption">解析 RoPE 复数旋转相对位置内积，对比高频（局部）与低频（远程）维度在不同长度扩展策略下的频谱缩放特性</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 336" role="img" aria-label="RoPE 旋转位置编码数学原理及 PI、NTK-Aware、YaRN 频段外推对比图">
+              <!-- Left Panel: RoPE Rotation & Relative Inner Product -->
+              <rect x="8" y="8" width="322" height="320" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="29" class="s-h">① RoPE 旋转矩阵与相对位置本质</text>
+
+              <!-- 2D Rotation Plane -->
+              <circle cx="100" cy="116" r="60" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.45" />
+              <line x1="30" y1="116" x2="170" y2="116" stroke="var(--ui-border)" stroke-width="1.2" />
+              <line x1="100" y1="46" x2="100" y2="186" stroke="var(--ui-border)" stroke-width="1.2" />
+              <!-- Vector k_n -->
+              <path d="M 100 116 L 146 86" stroke="var(--c-teal)" stroke-width="2" />
+              <polygon points="141,84 150,83 146,91" fill="var(--c-teal)" />
+              <text x="152" y="88" class="s-tag" fill="var(--c-teal)">R(nθ)k</text>
+              <!-- Vector q_m -->
+              <path d="M 100 116 L 72 68" stroke="var(--c-blue)" stroke-width="2" />
+              <polygon points="70,73 69,64 77,69" fill="var(--c-blue)" />
+              <text x="34" y="64" class="s-tag" fill="var(--c-blue)">R(mθ)q</text>
+              <!-- Angle arc -->
+              <path d="M 122 101 A 26 26 0 0 0 87 93" fill="none" stroke="var(--c-rose)" stroke-width="1.8" />
+              <text x="92" y="84" class="s-tag" fill="var(--c-rose)">(m−n)θ</text>
+
+              <!-- Right mini labels in Panel 1 -->
+              <text x="206" y="70" class="s-m">复数旋转等价：</text>
+              <text x="206" y="92" class="s-tag" fill="var(--c-blue)">θ_i = b^(-2i/d_h)</text>
+              <text x="206" y="112" class="s-t">i 小：高频（短波长）</text>
+              <text x="206" y="128" class="s-t">  刻画相邻局部语法</text>
+              <text x="206" y="148" class="s-t">i 大：低频（长波长）</text>
+              <text x="206" y="164" class="s-t">  承载长距语义关联</text>
+
+              <!-- Relative inner product formula box -->
+              <rect x="20" y="198" width="298" height="58" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.5" />
+              <text x="30" y="216" class="s-tag" fill="var(--c-blue)">绝对旋转 → 内积自动坍缩为相对距离 (m−n)：</text>
+              <text x="30" y="234" class="s-tag" fill="var(--ui-card-fg)">&lt;R_m q, R_n k&gt; = q^T · R_{n−m} · k</text>
+              <text x="30" y="249" class="s-t">天然兼容线性注意力与 KV Cache 增量缓存</text>
+
+              <!-- OOD failure note -->
+              <rect x="20" y="266" width="298" height="50" rx="5" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.45" />
+              <text x="30" y="284" class="s-m" fill="var(--c-rose)">直接外推为何崩溃（PPL 爆炸）？</text>
+              <text x="30" y="302" class="s-t">超出训练窗 L_0 后，低频旋转角越出已知相位区间</text>
+
+              <!-- Right Panel: Frequency Scaling Comparison (PI vs NTK vs YaRN) -->
+              <rect x="342" y="8" width="510" height="320" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="354" y="29" class="s-h">② 上下文扩展频谱缩放对比（扩展倍率 s = L_target / L_train）</text>
+
+              <!-- Method 1: PI (Linear Interpolation) -->
+              <rect x="354" y="42" width="486" height="72" rx="5" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-opacity="0.55" />
+              <text x="364" y="60" class="s-m" fill="var(--c-amber)">A. 线性位置插值 PI（Position Interpolation）：m' = m / s</text>
+              <text x="364" y="77" class="s-t">所有维度一刀切除以 s → 等效把高频短波长也拉稀，相邻 Token 分辨率骤降！</text>
+              <rect x="364" y="86" width="466" height="18" rx="3" fill="var(--ui-card)" stroke="var(--c-amber)" stroke-opacity="0.5" />
+              <text x="374" y="99" class="s-tag" fill="var(--c-amber)">高频维 [强压缩 ÷s ✗ 局部失真]  ───  中频维 [÷s]  ───  低频维 [÷s ✓ 保相位]</text>
+
+              <!-- Method 2: NTK-Aware / ABF -->
+              <rect x="354" y="124" width="486" height="76" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.55" />
+              <text x="364" y="142" class="s-m" fill="var(--c-blue)">B. NTK-Aware / RoPE Base 扩频（ABF）：b' = b · s^(d/(d−2))</text>
+              <text x="364" y="159" class="s-t">调大旋转底数（如 10K → 1M / 10M）：高频几乎不变、低频大幅拉长波长。</text>
+              <rect x="364" y="169" width="466" height="20" rx="3" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-opacity="0.5" />
+              <text x="374" y="183" class="s-tag" fill="var(--c-blue)">高频维 [近似不变 ✓]  ──  中频维 [平滑降频]  ──  低频维 [大幅降频 ✓]</text>
+
+              <!-- Method 3: YaRN (Three-Band + Temperature) -->
+              <rect x="354" y="210" width="486" height="106" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.5" />
+              <text x="364" y="229" class="s-m" fill="var(--c-teal)">C. YaRN（分频段平滑插值 + Attention 温度补偿 · 工业主流）</text>
+              <!-- 3-band bar -->
+              <rect x="364" y="240" width="146" height="32" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="372" y="254" class="s-tag" fill="var(--c-blue)">高频段（波长 &lt;&lt; L_0）</text>
+              <text x="372" y="267" class="s-t">不插值（γ=1）保局部精度</text>
+
+              <rect x="518" y="240" width="152" height="32" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="526" y="254" class="s-tag" fill="var(--c-teal)">过渡中频段（线性 Ramp）</text>
+              <text x="526" y="267" class="s-t">γ∈(0,1) 平滑混合插值</text>
+
+              <rect x="678" y="240" width="152" height="32" rx="4" fill="var(--ui-card)" stroke="var(--c-violet)" />
+              <text x="686" y="254" class="s-tag" fill="var(--c-violet)">低频段（波长 &gt; L_0）</text>
+              <text x="686" y="267" class="s-t">完全插值 ÷s（γ=0）防越界</text>
+
+              <rect x="364" y="280" width="466" height="26" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="372" y="297" class="s-tag" fill="var(--c-teal)">+ 温度补偿：Q·K^T/(t·√d_h), √(1/t)=0.1·ln(s)+1（稳注意力熵）</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-mech">NTK-by-Parts（YaRN）的物理直觉</div>在预训练长度 <code class="ic">L_0</code> 内，高频维度已完整旋转过数百圈，模型对其相位规律高度泛化，绝不应插值破坏；真正会越界的是连 1 圈都还没转完的低频维度，必须针对性压缩。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">长度扩展两阶段继续预训练配方</div>仅靠免训练外推易损失长程检索精度；生产级百万上下文（如 4K→32K→128K→1M）均采用 <strong>ABF 调大 RoPE Base（10K→500K→10M）+ YaRN + 约 1%~5% 长文档/仓库代码继续预训练</strong>。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">注意力温度缩放（Attention Scaling）的价值</div>上下文扩大 32× 后，Softmax 分母聚集的无关 Token 剧增导致注意力分布被“稀释拍平”；YaRN 的温度系数或 LogN Scaling（<code class="ic">log_L(n)</code>）可显式恢复注意力尖锐度，显著抬升 NIAH 召回。</div>
+          </div>
+        </div>
+
+        <!-- SVG 06 (2B): Million-Token Sparse Attention (Sliding Window / StreamingLLM / NSA) -->
+        <div class="visual-block" id="v2b">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 06</span>
+              <h3 class="vb-title">百万级上下文稀疏注意力演进（Sliding Window / StreamingLLM / NSA 原生稀疏注意力）</h3>
+            </div>
+            <span class="vb-caption">对比全注意力 O(N²)、Attention Sink + 局部滑窗，以及硬件块对齐的三分支原生可训练稀疏注意力 NSA</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 338" role="img" aria-label="Full Attention、StreamingLLM 与 NSA 原生稀疏注意力三路门控融合原理图">
+              <!-- Top 3 Pattern Matrices -->
+              <!-- 1. Full Attention -->
+              <rect x="8" y="8" width="204" height="148" rx="6" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="18" y="27" class="s-h">① Full Causal O(N²)</text>
+              <rect x="52" y="38" width="84" height="84" rx="3" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <polygon points="54,40 54,120 134,120" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-width="1.4" />
+              <text x="64" y="108" class="s-tag" fill="var(--c-rose)">全下三角</text>
+              <text x="18" y="144" class="s-t">精度上限，但 1M 长度算力爆炸</text>
+
+              <!-- 2. Sliding Window + Attention Sink (StreamingLLM) -->
+              <rect x="224" y="8" width="218" height="148" rx="6" fill="var(--ui-card)" stroke="var(--c-amber)" stroke-opacity="0.55" />
+              <text x="234" y="27" class="s-h" fill="var(--c-amber)">② StreamingLLM（Sink+滑窗）</text>
+              <rect x="276" y="38" width="84" height="84" rx="3" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <!-- Attention Sink initial columns -->
+              <rect x="278" y="40" width="12" height="80" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-width="1.2" />
+              <!-- Diagonal sliding window band -->
+              <polygon points="290,40 290,62 340,120 358,120 358,104 306,40" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.2" />
+              <text x="366" y="64" class="s-tag" fill="var(--c-amber)">Sink</text>
+              <text x="366" y="78" class="s-t">前4 tok</text>
+              <text x="366" y="104" class="s-tag" fill="var(--c-blue)">Window</text>
+              <text x="366" y="118" class="s-t">局部 W</text>
+              <text x="234" y="144" class="s-t">O(N·W) 无限流式，但丢弃中段记忆</text>
+
+              <!-- 3. Block-Sparse / NSA Pattern -->
+              <rect x="454" y="8" width="398" height="148" rx="6" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.4" />
+              <text x="466" y="27" class="s-h" fill="var(--c-teal)">③ NSA（Native Sparse Attention · 端到端原生可训练）</text>
+              <rect x="466" y="38" width="84" height="84" rx="3" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <!-- Coarse compressed strip + Top-K selected blocks + local band -->
+              <rect x="468" y="40" width="10" height="80" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <rect x="488" y="74" width="14" height="14" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <rect x="504" y="96" width="14" height="14" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <rect x="482" y="102" width="14" height="14" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <polygon points="528,96 528,120 548,120" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="564" y="54" class="s-m" fill="var(--c-teal)">为什么传统“训稠推稀”易掉点？</text>
+              <text x="564" y="72" class="s-t">• 推理临时剪枝导致训练/推理注意力分布失配</text>
+              <text x="564" y="89" class="s-t">• Token 级零散稀疏无法走 Tensor Core 块加载</text>
+              <text x="564" y="108" class="s-m" fill="var(--c-blue)">NSA 解法：预训练起即做硬件块对齐三路稀疏！</text>
+              <text x="564" y="125" class="s-t">• GQA 组内共享选中块，显著放大 SRAM 访存复用</text>
+              <text x="564" y="142" class="s-tag" fill="var(--c-teal)">实测：64K 解码提速 11×，长文精度超 Full Attn</text>
+
+              <!-- Bottom Panel: NSA 3-Branch Gated Fusion Pipeline -->
+              <rect x="8" y="168" width="844" height="162" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="189" class="s-h">NSA 三路并行稀疏分支与可学习门控融合数据流（Query q_t 与历史 K/V 序列交互）</text>
+
+              <!-- Input q_t & KV -->
+              <rect x="20" y="232" width="78" height="48" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="34" y="252" class="s-m">q_t, K, V</text>
+              <text x="28" y="269" class="s-tag" fill="var(--ui-muted-fg)">Len N→1M</text>
+
+              <!-- Fork to 3 branches -->
+              <path d="M 98 256 L 118 256 L 118 214 L 136 214 M 118 256 L 136 256 M 118 256 L 118 298 L 136 298" fill="none" stroke="var(--c-blue)" stroke-width="1.5" />
+
+              <!-- Branch 1: Compression -->
+              <rect x="136" y="198" width="466" height="32" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="146" y="218" class="s-m" fill="var(--c-blue)">分支 1 · 粗粒度压缩 (Cmp)</text>
+              <text x="322" y="218" class="s-t">MLP 聚合每块 l Token → 摘要 KV，捕获全局脉络</text>
+
+              <!-- Branch 2: Top-K Block Selection -->
+              <rect x="136" y="240" width="466" height="32" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="146" y="260" class="s-m" fill="var(--c-violet)">分支 2 · 动态块选择 (Slc)</text>
+              <text x="322" y="260" class="s-t">复用分支 1 分数挑 Top-k 连续块，保精准检索</text>
+
+              <!-- Branch 3: Sliding Window -->
+              <rect x="136" y="282" width="466" height="32" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="146" y="302" class="s-m" fill="var(--c-teal)">分支 3 · 局部滑窗 (Win)</text>
+              <text x="322" y="302" class="s-t">固定保留最近 W (512) 原始 Token，专攻局部语法</text>
+
+              <!-- Merge into Gate -->
+              <path d="M 602 214 L 626 214 L 626 256 L 642 256 M 602 256 L 642 256 M 602 298 L 626 298 L 626 256" fill="none" stroke="var(--c-teal)" stroke-width="1.5" />
+              <polygon points="639,252 647,256 639,260" fill="var(--c-teal)" />
+
+              <!-- Gated Fusion Box -->
+              <rect x="648" y="212" width="192" height="88" rx="6" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-width="1.4" />
+              <text x="660" y="232" class="s-m" fill="var(--c-amber)">门控加权融合输出</text>
+              <text x="660" y="252" class="s-tag" fill="var(--ui-card-fg)">o_t = Σ_{c∈{cmp,slc,win}}</text>
+              <text x="660" y="268" class="s-tag" fill="var(--c-amber)">      g_t^c · Attn(q_t, K^c, V^c)</text>
+              <text x="660" y="289" class="s-t">独立 K/V 投影防局部特征压制远程</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">Attention Sink（注意力汇聚）为何必然出现</div>Softmax 强制所有注意力权重和为 1；当当前 Token 找不到语义强相关前文时，模型习惯把多余概率质量“倾倒”到序列最开始的 1~4 个初始 Token 上。StreamingLLM 保留这几个 Sink Token 即可防止滑窗溢出崩溃。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">NSA 的硬件对齐设计哲学</div>块选择（Block Selection）以连续 <code class="ic">64</code> Token 为最小粒度，且 <strong>GQA 同组所有 Query 头共享同一组选中的 KV 块</strong>；这样每次从 HBM 搬入 SRAM 的 KV 块能被整组 Query 复用，彻底消除离散索引的访存碎片。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">三路独立投影防止梯度短视</div>如果不拆出独立滑窗分支，局部高相关性梯度会迅速主导压缩与选择分支的更新；NSA 为三路分配独立 K/V 与可学习门控 <code class="ic">g_t^c</code>，迫使压缩与选择分支专注远程关键信息检索。</div>
+          </div>
+        </div>
+
+        <!-- SVG 07 (2C): FlashAttention-2/3 & Ring Attention -->
+        <div class="visual-block" id="v2c">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 07</span>
+              <h3 class="vb-title">长上下文硬件执行边界：FlashAttention-2/3 与 Ring Attention 序列并行</h3>
+            </div>
+            <span class="vb-caption">单卡内 HBM↔SRAM 分块 Online Softmax + Hopper 异步 WGMMA/TMA 流水，叠加跨卡环形 KV 通信掩盖</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 338" role="img" aria-label="FlashAttention-2/3 片上分块流水与跨节点 Ring Attention 序列并行原理图">
+              <!-- Left Panel: Intra-GPU FlashAttention-2/3 -->
+              <rect x="8" y="8" width="424" height="322" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="29" class="s-h">① 单卡边界：FlashAttention-2/3（HBM ↔ SRAM 流水）</text>
+
+              <!-- HBM Layer -->
+              <rect x="20" y="42" width="400" height="50" rx="5" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.55" />
+              <text x="30" y="60" class="s-m" fill="var(--c-rose)">HBM 显存（80GB · ~3.35 TB/s · 避免写回 O(N²) S/P 矩阵）</text>
+              <text x="30" y="79" class="s-tag" fill="var(--ui-card-fg)">完整 Q, K, V, O 张量  |  HBM 读写从 O(N²) 骤降至 O(N²d² / M_SRAM)</text>
+
+              <!-- TMA Async Transfer arrows -->
+              <path d="M 120 92 L 120 116" stroke="var(--c-blue)" stroke-width="1.8" />
+              <polygon points="116,113 124,113 120,119" fill="var(--c-blue)" />
+              <text x="130" y="108" class="s-tag" fill="var(--c-blue)">TMA 异步预取 Tile (Q_i, K_j, V_j)</text>
+
+              <path d="M 356 119 L 356 95" stroke="var(--c-teal)" stroke-width="1.8" />
+              <polygon points="352,98 360,98 356,92" fill="var(--c-teal)" />
+              <text x="366" y="108" class="s-tag" fill="var(--c-teal)">写回 O_i</text>
+
+              <!-- On-Chip SRAM Box -->
+              <rect x="20" y="120" width="400" height="118" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.4" />
+              <text x="30" y="139" class="s-m" fill="var(--c-blue)">片上 SRAM / Shared Memory（~256KB/SM · ~20+ TB/s）</text>
+
+              <rect x="30" y="149" width="114" height="44" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="40" y="166" class="s-tag" fill="var(--c-blue)">1. GEMM 0</text>
+              <text x="40" y="182" class="s-t">S_ij = Q_i · K_j^T</text>
+
+              <path d="M 144 171 L 158 171" stroke="var(--c-blue)" stroke-width="1.4" />
+              <polygon points="155,167 161,171 155,175" fill="var(--c-blue)" />
+
+              <rect x="162" y="149" width="124" height="44" rx="4" fill="var(--ui-card)" stroke="var(--c-violet)" />
+              <text x="170" y="166" class="s-tag" fill="var(--c-violet)">2. Online Softmax</text>
+              <text x="170" y="182" class="s-t">在线更新 m_i, l_i</text>
+
+              <path d="M 286 171 L 300 171" stroke="var(--c-violet)" stroke-width="1.4" />
+              <polygon points="297,167 303,171 297,175" fill="var(--c-violet)" />
+
+              <rect x="304" y="149" width="106" height="44" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="312" y="166" class="s-tag" fill="var(--c-teal)">3. GEMM 1</text>
+              <text x="312" y="182" class="s-t">O_i += P_ij · V_j</text>
+
+              <text x="30" y="214" class="s-t">反向重计算：仅存 O_i 与 logsumexp L_i，免存海量 Attention 矩阵</text>
+              <text x="30" y="229" class="s-tag" fill="var(--c-blue)">FA-2 改进：外循环 Q 切分提升并行度、减少非矩阵算子开销</text>
+
+              <!-- FlashAttention-3 Hopper Warp-Specialization -->
+              <rect x="20" y="248" width="400" height="72" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="30" y="266" class="s-m" fill="var(--c-teal)">FlashAttention-3（Hopper H100 异步重叠 + FP8 低误差）</text>
+              <text x="30" y="284" class="s-t">• Warp 分工：Producer 专责 TMA 搬运，Consumer 专责 WGMMA 计算</text>
+              <text x="30" y="300" class="s-t">• Ping-Pong 调度：Warp Group A 算 Softmax 时，Group B 跑 Tensor Core</text>
+              <text x="30" y="314" class="s-tag" fill="var(--c-teal)">+ 非相干处理（Hadamard 旋转）压降 FP8 异常值量化误差 2.6×</text>
+
+              <!-- Right Panel: Inter-GPU Ring Attention -->
+              <rect x="444" y="8" width="408" height="322" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="456" y="29" class="s-h">② 跨卡边界：Ring Attention 序列并行（CP）</text>
+              <text x="456" y="45" class="s-t">将超长序列切分到 P 张 GPU，Q 驻留本地，KV 沿逻辑环异步流转</text>
+
+              <!-- 4 GPU Ring Diagram -->
+              <!-- GPU 0 (top-left) -->
+              <rect x="466" y="60" width="136" height="58" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.4" />
+              <text x="476" y="79" class="s-m" fill="var(--c-blue)">GPU 0（常驻 Q_0）</text>
+              <text x="476" y="95" class="s-tag" fill="var(--ui-card-fg)">Step t: Q_0·KV_k</text>
+              <text x="476" y="110" class="s-t">同时发 KV_k → GPU 1</text>
+
+              <!-- Arrow GPU 0 -> GPU 1 -->
+              <path d="M 602 89 L 692 89" stroke="var(--c-teal)" stroke-width="2" />
+              <polygon points="689,85 697,89 689,93" fill="var(--c-teal)" />
+              <text x="616" y="82" class="s-tag" fill="var(--c-teal)">P2P Send KV</text>
+
+              <!-- GPU 1 (top-right) -->
+              <rect x="698" y="60" width="136" height="58" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.4" />
+              <text x="708" y="79" class="s-m" fill="var(--c-blue)">GPU 1（常驻 Q_1）</text>
+              <text x="708" y="95" class="s-tag" fill="var(--ui-card-fg)">Step t: Q_1·KV_k'</text>
+              <text x="708" y="110" class="s-t">同时发 KV → GPU 2</text>
+
+              <!-- Arrow GPU 1 -> GPU 2 -->
+              <path d="M 766 118 L 766 154" stroke="var(--c-teal)" stroke-width="2" />
+              <polygon points="762,151 770,151 766,157" fill="var(--c-teal)" />
+
+              <!-- GPU 2 (bottom-right) -->
+              <rect x="698" y="158" width="136" height="58" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.4" />
+              <text x="708" y="177" class="s-m" fill="var(--c-blue)">GPU 2（常驻 Q_2）</text>
+              <text x="708" y="193" class="s-tag" fill="var(--ui-card-fg)">Online Softmax</text>
+              <text x="708" y="208" class="s-t">同时发 KV → GPU 3</text>
+
+              <!-- Arrow GPU 2 -> GPU 3 -->
+              <path d="M 698 187 L 608 187" stroke="var(--c-teal)" stroke-width="2" />
+              <polygon points="611,183 603,187 611,191" fill="var(--c-teal)" />
+              <text x="616" y="180" class="s-tag" fill="var(--c-teal)">P2P Send KV</text>
+
+              <!-- GPU 3 (bottom-left) -->
+              <rect x="466" y="158" width="136" height="58" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.4" />
+              <text x="476" y="177" class="s-m" fill="var(--c-blue)">GPU 3（常驻 Q_3）</text>
+              <text x="476" y="193" class="s-tag" fill="var(--ui-card-fg)">Online Softmax</text>
+              <text x="476" y="208" class="s-t">同时发 KV → GPU 0</text>
+
+              <!-- Arrow GPU 3 -> GPU 0 -->
+              <path d="M 534 158 L 534 122" stroke="var(--c-teal)" stroke-width="2" />
+              <polygon points="530,125 538,125 534,119" fill="var(--c-teal)" />
+
+              <!-- Bottom Overlap & ZigZag Load Balance -->
+              <rect x="456" y="228" width="384" height="92" rx="5" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-opacity="0.6" />
+              <text x="466" y="246" class="s-m" fill="var(--c-amber)">因果掩码负载失衡与 ZigZag 负载均衡解法</text>
+              <text x="466" y="264" class="s-t">• 朴素切块：GPU 0 只算小三角、GPU 3 算整块，导致严重木桶空等</text>
+              <text x="466" y="280" class="s-t">• <tspan font-weight="700" fill="var(--ui-card-fg)">ZigZag Ring Attention</tspan>：每卡分配“首尾对称双块”（如 [0,7] [1,6]）</text>
+              <text x="466" y="296" class="s-t">  使每卡有效因果计算量严格相等，计算完全掩盖 NVLink/IB 通信！</text>
+              <text x="466" y="312" class="s-tag" fill="var(--c-amber)">掩盖条件：T_compute(Block) ≥ T_comm(KV_block) ⇔ 块长足够大</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-mech">Online Softmax 的数学免重读本质</div>传统 Softmax 需先扫完一整行求最大值 <code class="ic">m</code> 与指数和 <code class="ic">l</code>；FlashAttention 维护递推修正因子 <code class="ic">e^{m_old - m_new}</code>，每来一块新 KV 直接修正片上累计输出 <code class="ic">O_i</code>，全过程永不将 <code class="ic">S/P</code> 落盘 HBM。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">Ring Attention vs DeepSpeed-Ulysses</div><strong>Ulysses</strong> 靠 All-to-All 按注意力头切分，受限于 KV 头数（GQA 仅 8 头时最多扩到 8 卡）；<strong>Ring Attention</strong> 按序列维度切分不受头数限制，适合百万级超长序列，工程上常组合为 <strong>USP 混合 2D 序列并行</strong>。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">FlashAttention-3 对 FP8 精度的保护</div>直接使用 FP8 算 Attention 时，离群大值会导致 Softmax 精度崩塌；FA-3 通过 <strong>Block-wise 量化 + Hadamard 非相干变换</strong> 打散异常值，使 FP8 Attention 数值误差较朴素量化下降 2.6×，逼近 BF16。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 3: SUB-QUADRATIC SSM & HYBRID BACKBONES -->
+      <section class="chapter" id="ch3">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-violet">03</span>
+            <div>
+              <h2 class="ch-title">亚二次方序列架构：State Space Models 与 Hybrid 混合底座</h2>
+              <div class="ch-sub">打破 Attention 的 O(N) 推理显存增长与 O(N²) 算力墙，并用交错 Full Attention 层保住长距离精准检索能力</div>
+            </div>
+          </div>
+          <span class="pill p-violet">图 08 ~ 图 09 · SSM 与 Hybrid</span>
+        </div>
+
+        <!-- SVG 08 (3A): Mamba / Mamba-2 & SSD Structured State Space Duality -->
+        <div class="visual-block" id="v3a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 08</span>
+              <h3 class="vb-title">亚二次方序列架构：State Space Models（Mamba / Mamba-2）与 SSD 结构化对偶</h3>
+            </div>
+            <span class="vb-caption">解析输入依赖的选择性状态空间（Δ, B, C），以及 Mamba-2 SSD 如何将循环状态与分块矩阵乘法在 Tensor Core 上统一</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 342" role="img" aria-label="Mamba Selective SSM 选择性状态空间与 Mamba-2 SSD 结构化对偶分块矩阵计算流图">
+              <!-- Left Panel: Selective SSM (Mamba) Recurrent O(1) Memory -->
+              <rect x="8" y="8" width="408" height="326" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="29" class="s-h">① Selective SSM（Mamba）：输入依赖选择性记忆</text>
+
+              <!-- Input x_t -->
+              <rect x="20" y="46" width="84" height="34" rx="4" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="34" y="67" class="s-m">输入 x_t</text>
+
+              <!-- Dynamic Parameterization branch -->
+              <path d="M 104 63 L 134 63" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="131,59 139,63 131,67" fill="var(--c-violet)" />
+
+              <rect x="140" y="42" width="264" height="44" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="150" y="60" class="s-m" fill="var(--c-violet)">选择性参数化（打破 LTI 时不变限制）</text>
+              <text x="150" y="77" class="s-tag" fill="var(--ui-card-fg)">Δ_t = softplus(·) | B_t(x_t), C_t(x_t)</text>
+
+              <!-- Recurrent State Transition Diagram -->
+              <path d="M 272 86 L 272 104" stroke="var(--c-violet)" stroke-width="1.5" />
+              <polygon points="268,101 276,101 272,107" fill="var(--c-violet)" />
+
+              <rect x="20" y="108" width="384" height="114" rx="6" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.55" />
+              <text x="30" y="127" class="s-m" fill="var(--c-blue)">离散化状态递推（Decode 推理：严格 O(1) 恒定显存）</text>
+
+              <!-- h_{t-1} -> h_t -> y_t -->
+              <rect x="30" y="142" width="76" height="40" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="42" y="159" class="s-tag" fill="var(--c-blue)">h_{t−1}</text>
+              <text x="38" y="174" class="s-t">固定状态</text>
+
+              <path d="M 106 162 L 154 162" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="151,158 159,162 151,166" fill="var(--c-blue)" />
+              <text x="114" y="154" class="s-tag" fill="var(--c-rose)">× Ā_t</text>
+
+              <rect x="160" y="138" width="128" height="48" rx="5" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-width="1.5" />
+              <text x="170" y="157" class="s-tag" fill="var(--c-blue)">h_t = Ā_t·h_{t−1}</text>
+              <text x="170" y="175" class="s-tag" fill="var(--c-teal)">    + B̄_t · x_t</text>
+
+              <path d="M 288 162 L 328 162" stroke="var(--c-teal)" stroke-width="1.6" />
+              <polygon points="325,158 333,162 325,166" fill="var(--c-teal)" />
+              <text x="294" y="154" class="s-tag" fill="var(--c-teal)">× C_t</text>
+
+              <rect x="334" y="142" width="60" height="40" rx="4" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="352" y="166" class="s-m" fill="var(--c-teal)">y_t</text>
+
+              <text x="30" y="208" class="s-t">Δ_t 大 → 重置状态写入当前新词；Δ_t 小 → 忽略噪声延续旧记忆</text>
+
+              <!-- Complexity Contrast Box -->
+              <rect x="20" y="234" width="384" height="88" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="30" y="253" class="s-m">Attention KV-Cache vs SSM 固定状态对比</text>
+              <text x="30" y="272" class="s-tag" fill="var(--c-rose)">Attention: 状态随序列线性涨 O(N·d) · 计算 O(N²)</text>
+              <text x="30" y="290" class="s-tag" fill="var(--c-teal)">SSM 状态:  定长矩阵 h_t∈R^{d×N_state} · 恒定 O(1) 显存</text>
+              <text x="30" y="309" class="s-t">百万长度下 Decode 吞吐可达 Full Attention 的 5× 以上</text>
+
+              <!-- Right Panel: Mamba-2 SSD (Structured State Space Duality) -->
+              <rect x="428" y="8" width="424" height="326" rx="7" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-opacity="0.6" />
+              <text x="440" y="29" class="s-h" fill="var(--c-teal)">② Mamba-2 SSD（结构化状态空间对偶 · Tensor Core 友好）</text>
+              <text x="440" y="45" class="s-t">将 A 约束为标量衰减 a_t·I，证明 SSM 等价于带衰减掩码 L 的半可分矩阵乘法</text>
+
+              <!-- Duality Equation Banner -->
+              <rect x="440" y="54" width="400" height="40" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="450" y="72" class="s-tag" fill="var(--c-teal)">SSD 对偶核心：Y = M · X,   M = L ⊙ (C · B^T)</text>
+              <text x="450" y="87" class="s-t">L_{ij} = a_i···a_{j+1}（下三角 1-半可分衰减掩码）↔ 线性注意力等价！</text>
+
+              <!-- Chunked Matrix Decomposition Visualization -->
+              <rect x="440" y="104" width="400" height="148" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="450" y="122" class="s-m">SSD 分块并行计算（Chunk Size Q=64/256 · 满血 Tensor Core）</text>
+
+              <!-- Semi-separable block matrix diagram on left -->
+              <rect x="452" y="132" width="106" height="106" rx="4" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <!-- Diagonal intra-chunk blocks (Blue) -->
+              <polygon points="454,134 454,168 488,168" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.3" />
+              <polygon points="488,168 488,202 522,202" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.3" />
+              <polygon points="522,202 522,236 556,236" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.3" />
+              <!-- Off-diagonal inter-chunk low-rank blocks (Teal) -->
+              <rect x="454" y="168" width="34" height="34" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.1" />
+              <rect x="454" y="202" width="34" height="34" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.1" />
+              <rect x="488" y="202" width="34" height="34" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.1" />
+              <text x="462" y="189" class="s-tag" fill="var(--c-teal)">Low</text>
+              <text x="460" y="223" class="s-tag" fill="var(--c-teal)">Rank</text>
+              <text x="494" y="223" class="s-tag" fill="var(--c-teal)">Scan</text>
+
+              <!-- Right 3-step explanation inside SSD box -->
+              <rect x="570" y="132" width="260" height="32" rx="4" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="578" y="146" class="s-tag" fill="var(--c-blue)">Step 1 · 块内对角（Intra-Chunk GEMM）</text>
+              <text x="578" y="159" class="s-t">每块独立跑 [Q×Q] 掩码矩阵乘，吃满 Tensor Core</text>
+
+              <rect x="570" y="170" width="260" height="32" rx="4" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="578" y="184" class="s-tag" fill="var(--c-amber)">Step 2 · 块间状态传递（Inter-Chunk Scan）</text>
+              <text x="578" y="197" class="s-t">仅对 N/Q 个块边界态做极小规模串行/并行扫描</text>
+
+              <rect x="570" y="208" width="260" height="32" rx="4" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="578" y="222" class="s-tag" fill="var(--c-teal)">Step 3 · 块间历史贡献（Off-Diag GEMM）</text>
+              <text x="578" y="235" class="s-t">C_chunk · H_prev 一次矩阵乘回写所有块内输出</text>
+
+              <!-- Bottom SSD engineering benefits -->
+              <rect x="440" y="262" width="400" height="60" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-opacity="0.5" />
+              <text x="450" y="280" class="s-m" fill="var(--c-violet)">Mamba-2 工程飞跃（相比 Mamba-1 串行扫描）</text>
+              <text x="450" y="297" class="s-t">• 支持大状态维度 N_state (16→128) 且训练提速 2×~8×</text>
+              <text x="450" y="313" class="s-t">• Multi-Head 化结构天然适配 TP 切分（仅需单次 AllReduce）</text>
+            </svg>
+          </div>
+
+          <div class="formula-strip">
+            <div class="formula-card">
+              <div><strong>零阶保持离散化（ZOH）</strong></div>
+              <div class="formula-eq">Ā_t = exp(Δ_t · A),  B̄_t ≈ Δ_t · B_t</div>
+              <div>当 <code class="ic">Δ_t → 0</code> 时 <code class="ic">Ā_t → I</code> 完整保留旧状态；当 <code class="ic">Δ_t</code> 变大时衰减遗忘旧信息并写入当前 Token。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>SSD 线性注意力对偶视角</strong></div>
+              <div class="formula-eq">y_t = Σ_{j≤t} (a_t···a_{j+1}) · (C_t^T B_j) · x_j</div>
+              <div>将 <code class="ic">(C, B, X)</code> 类比为 <code class="ic">(Q, K, V)</code>，Mamba-2 本质就是带输入依赖指数衰减因子的门控线性注意力（Gated Linear Attn）。</div>
+            </div>
+            <div class="formula-card">
+              <div><strong>理论容量瓶颈（状态压缩极限）</strong></div>
+              <div class="formula-eq">信息上限 ∝ State Size = n_h · d_h · d_state</div>
+              <div>由于必须将整个百万字上下文压缩进固定维度矩阵 <code class="ic">h_t</code>，纯 SSM 在任意位置精确逐字拷贝（MQAR）任务上存在理论上限。</div>
+            </div>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">Mamba-1 为什么训练难以跑满 H100</div>Mamba-1 的选择性并行扫描（Parallel Scan）主要运行在通用 CUDA Core / SRAM 标量流上，无法调用占 GPU 90%+ 算力的 <strong>Tensor Core MMA 指令</strong>；Mamba-2 通过 SSD 分块重构将绝大部分运算转为标准 GEMM。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">与现代 Linear Attention 家族的合流</div>近年涌现的 <strong>DeltaNet / Gated DeltaNet / RWKV-7 / GLA</strong> 均共享同一数学内核：以状态更新规则（如 Delta Rule 按误差覆写旧键值记忆）替代简单累加衰减，显著缓解线性状态的“记忆串扰”难题。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">固定状态带来的推理系统新特征</div>SSM 推理没有膨胀的 KV-Cache，但需为每个活跃请求维护固定的 <code class="ic">Conv + SSM State</code>；并且支持 <strong>Chunked Prefill 与 Prefix State Snapshot</strong>，只是无法像 Attention 那样零成本回退到任意中间 Token（需存检查点）。</div>
+          </div>
+        </div>
+
+        <!-- SVG 09 (3B): Hybrid Backbone (Full Attention + Linear Attention / SSM Interleaved) -->
+        <div class="visual-block" id="v3b">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 09</span>
+              <h3 class="vb-title">Hybrid 混合底座架构（Full Attention + Linear Attention / SSM 交错配比）</h3>
+            </div>
+            <span class="vb-caption">通过 3:1 / 7:1 周期性交错配比，以线性/SSM 层削减 75%~88% KV-Cache，同时以 Full Attention 锚定精准检索</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 326" role="img" aria-label="Hybrid 混合底座架构 3:1 与 7:1 交错配比、KV-Cache 削减与检索召回权衡图">
+              <!-- Top Panel: Interleaved Layer Stack (3:1 / 7:1 Pattern) -->
+              <rect x="8" y="8" width="844" height="148" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="29" class="s-h">① 交错混合层堆叠范式（以 3:1 / 7:1 周期为例：Linear/SSM + MoE 承担主干，Full Attention 周期性精准召回）</text>
+
+              <!-- Layer blocks horizontal flow -->
+              <!-- L1 SSM -->
+              <rect x="20" y="44" width="88" height="68" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="30" y="62" class="s-tag" fill="var(--c-teal)">Layer 1</text>
+              <text x="30" y="79" class="s-m">SSM / GLA</text>
+              <text x="30" y="96" class="s-t">+ MoE FFN</text>
+
+              <path d="M 108 78 L 122 78" stroke="var(--ui-muted-fg)" stroke-width="1.5" />
+              <polygon points="119,74 125,78 119,82" fill="var(--ui-muted-fg)" />
+
+              <!-- L2 SSM -->
+              <rect x="126" y="44" width="88" height="68" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="136" y="62" class="s-tag" fill="var(--c-teal)">Layer 2</text>
+              <text x="136" y="79" class="s-m">SSM / GLA</text>
+              <text x="136" y="96" class="s-t">+ MoE FFN</text>
+
+              <path d="M 214 78 L 228 78" stroke="var(--ui-muted-fg)" stroke-width="1.5" />
+              <polygon points="225,74 231,78 225,82" fill="var(--ui-muted-fg)" />
+
+              <!-- L3 SSM -->
+              <rect x="232" y="44" width="88" height="68" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="242" y="62" class="s-tag" fill="var(--c-teal)">Layer 3</text>
+              <text x="242" y="79" class="s-m">SSM / GLA</text>
+              <text x="242" y="96" class="s-t">+ MoE FFN</text>
+
+              <path d="M 320 78 L 334 78" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="331,74 337,78 331,82" fill="var(--c-blue)" />
+
+              <!-- L4 Full Attention Anchor -->
+              <rect x="338" y="40" width="108" height="76" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.6" />
+              <text x="348" y="59" class="s-tag" fill="var(--c-blue)">Layer 4 ★</text>
+              <text x="348" y="77" class="s-m" fill="var(--c-blue)">Full GQA/MLA</text>
+              <text x="348" y="93" class="s-t">+ MoE FFN</text>
+              <text x="348" y="108" class="s-tag" fill="var(--c-blue)">精准 KV 检索锚</text>
+
+              <path d="M 446 78 L 460 78" stroke="var(--ui-muted-fg)" stroke-width="1.5" />
+              <polygon points="457,74 463,78 457,82" fill="var(--ui-muted-fg)" />
+
+              <!-- L5..L7 SSM -->
+              <rect x="464" y="44" width="134" height="68" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-dasharray="4 2" />
+              <text x="474" y="62" class="s-tag" fill="var(--c-teal)">Layer 5~7 (或 11)</text>
+              <text x="474" y="80" class="s-m">3~7 层线性 / SSM</text>
+              <text x="474" y="98" class="s-t">O(1) 恒定状态流转</text>
+
+              <path d="M 598 78 L 612 78" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="609,74 615,78 609,82" fill="var(--c-blue)" />
+
+              <!-- L8 Full Attention Anchor -->
+              <rect x="616" y="40" width="108" height="76" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-width="1.6" />
+              <text x="626" y="59" class="s-tag" fill="var(--c-blue)">Layer 8 ★</text>
+              <text x="626" y="77" class="s-m" fill="var(--c-blue)">Full GQA/MLA</text>
+              <text x="626" y="93" class="s-t">+ MoE FFN</text>
+              <text x="626" y="108" class="s-tag" fill="var(--c-blue)">全局长距对齐</text>
+
+              <path d="M 724 78 L 740 78" stroke="var(--ui-muted-fg)" stroke-width="1.5" />
+              <polygon points="737,74 743,78 737,82" fill="var(--ui-muted-fg)" />
+
+              <!-- Repeat badge -->
+              <rect x="744" y="48" width="96" height="60" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="756" y="70" class="s-m" fill="var(--c-violet)">循环堆叠</text>
+              <text x="756" y="87" class="s-tag" fill="var(--c-violet)">× N Blocks</text>
+              <text x="756" y="101" class="s-t">全模型周期</text>
+
+              <!-- Bottom legend inside top box -->
+              <text x="20" y="142" class="s-t">代表架构：Jamba (7:1 Mamba+Attn+MoE) · MiniMax-01 (7:1 Lightning Attn+Softmax) · Qwen3-Next / Samba / Nemotron-H (混合交错)</text>
+
+              <!-- Bottom Left: KV-Cache Memory Comparison -->
+              <rect x="8" y="168" width="420" height="150" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="189" class="s-h">② 256K 上下文单并发 KV/State 显存骤降对比</text>
+
+              <!-- Bar 1: Pure Full Attn -->
+              <text x="20" y="213" class="s-m">纯 Full GQA</text>
+              <rect x="116" y="201" width="296" height="18" rx="3" fill="var(--tint-rose)" stroke="var(--c-rose)" />
+              <text x="348" y="214" class="s-tag" fill="var(--c-rose)">100% 基准</text>
+
+              <!-- Bar 2: Hybrid 3:1 -->
+              <text x="20" y="243" class="s-m">Hybrid 3:1</text>
+              <rect x="116" y="231" width="76" height="18" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <rect x="194" y="231" width="12" height="18" rx="2" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="216" y="244" class="s-tag" fill="var(--c-blue)">~25% KV + 微量固定 State（省 75%）</text>
+
+              <!-- Bar 3: Hybrid 7:1 -->
+              <text x="20" y="273" class="s-m">Hybrid 7:1</text>
+              <rect x="116" y="261" width="38" height="18" rx="3" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <rect x="156" y="261" width="14" height="18" rx="2" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="180" y="274" class="s-tag" fill="var(--c-teal)">~12.5% KV + 固定 State（省 87%）</text>
+
+              <!-- Bar 4: Pure SSM -->
+              <text x="20" y="303" class="s-m">纯 SSM</text>
+              <rect x="116" y="291" width="16" height="18" rx="2" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="142" y="304" class="s-tag" fill="var(--c-amber)">O(1) 恒定极小，但大海捞针精准召回掉点</text>
+
+              <!-- Bottom Right: Retrieval vs Throughput Sweet Spot -->
+              <rect x="440" y="168" width="412" height="150" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="452" y="189" class="s-h">③ 能力边界：为何仅需 12%~25% Full Attention 即可保底？</text>
+
+              <rect x="452" y="200" width="388" height="48" rx="5" fill="var(--tint-blue)" />
+              <text x="462" y="217" class="s-m" fill="var(--c-blue)">Full Attention 负责“非压缩随机访问（Random Access）”</text>
+              <text x="462" y="235" class="s-t">承担大海捞针（NIAH）、代码跨文件引用、精确键-值拷贝与 ICL</text>
+
+              <rect x="452" y="256" width="388" height="52" rx="5" fill="var(--tint-teal)" />
+              <text x="462" y="273" class="s-m" fill="var(--c-teal)">SSM / Linear Attention 负责“流式局部与中程状态压缩”</text>
+              <text x="462" y="291" class="s-t">海量局部句法与主题演化无需昂贵 O(N²) 交互，直接线性扫过，</text>
+              <text x="462" y="304" class="s-t">配合极低 KV 占用让百万级上下文高并发在线服务成为现实</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-mech">Hybrid 架构对位置编码的意外红利</div>由于 SSM/DeltaNet 层的因果状态更新本身已隐含了序列顺序与衰减偏置，许多 Hybrid 架构在 Full Attention 层可采用 <strong>NoPE（无位置编码）或超大 Base RoPE</strong>，反而大幅缓解了超长上下文外推失真。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">最佳交错比例的实证规律</div>大量消融实验表明：当 Full Attention 占比从 0% 提到 <strong>10%~25%（即 7:1 到 3:1）</strong> 时，NIAH、RULER 与多文档 QA 召回率直接跳升至逼近纯 Transformer 水平，再继续堆高 Full Attention 比例边际收益急剧递减。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">推理引擎调度的新复杂度</div>Hybrid 底座要求推理框架（如 vLLM / SGLang）同时管理两种生命周期迥异的缓存：<strong>Paged KV-Cache（支持 Prefix 共享与回滚）</strong> 与 <strong>固定长度 SSM/Conv State Pool</strong>，并妥善处理 Prefix Caching 命中时的状态对齐。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 4: STABILITY, NATIVE MULTIMODAL & NEXT-GEN INFERENCE-FRIENDLY ARCHITECTURES -->
+      <section class="chapter" id="ch4">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-amber">04</span>
+            <div>
+              <h2 class="ch-title">超深网络数值稳定性、原生多模态与新一代推理友好架构</h2>
+              <div class="ch-sub">从百层网络归一化防发散、Early-Fusion 统一多模态 Token，到打破逐 Token 串行生成的 MTP / Block Diffusion / MoD</div>
+            </div>
+          </div>
+          <span class="pill p-amber">图 10 ~ 图 12 · 稳定、多模态与前沿</span>
+        </div>
+
+        <!-- SVG 10 (4A): Normalization, Activations & Deep Network Numerical Stability -->
+        <div class="visual-block" id="v4a">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 10</span>
+              <h3 class="vb-title">归一化、激活函数与超深网络数值稳定性组件演进</h3>
+            </div>
+            <span class="vb-caption">对比 Post-Norm、Pre-Norm 与 QK-Norm 在百层网络中的梯度与 Attention Logit 演化，以及 ReLU → GELU → SwiGLU 门控机制</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 332" role="img" aria-label="Post-Norm、Pre-Norm 与 QK-Norm 梯度/Logit 稳定性对比及 ReLU/GELU/SwiGLU 激活函数演进图">
+              <!-- Left Panel: Post-Norm vs Pre-Norm vs QK-Norm + Residual Scaling -->
+              <rect x="8" y="8" width="468" height="316" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="29" class="s-h">① 超深网络（80~128 层）归一化范式与 Attention Logit 稳定性</text>
+
+              <!-- 3 Norm Topology Mini-Cards -->
+              <rect x="20" y="42" width="142" height="106" rx="5" fill="var(--tint-rose)" stroke="var(--c-rose)" stroke-opacity="0.55" />
+              <text x="30" y="60" class="s-m" fill="var(--c-rose)">Post-Norm（旧）</text>
+              <text x="30" y="77" class="s-tag" fill="var(--ui-card-fg)">LN(x + Sub(x))</text>
+              <text x="30" y="96" class="s-t">• 残差干路被 Norm 截断</text>
+              <text x="30" y="112" class="s-t">• 深层梯度衰减/爆炸</text>
+              <text x="30" y="128" class="s-t">• 极依赖极长 Warmup</text>
+
+              <rect x="171" y="42" width="142" height="106" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.55" />
+              <text x="181" y="60" class="s-m" fill="var(--c-blue)">Pre-RMSNorm</text>
+              <text x="181" y="77" class="s-tag" fill="var(--ui-card-fg)">x + Sub(RMS(x))</text>
+              <text x="181" y="96" class="s-t">• 恒等残差直通底顶</text>
+              <text x="181" y="112" class="s-t">• 省均值计算提速 15%</text>
+              <text x="181" y="128" class="s-t">• 隐患：深层隐态幅值涨</text>
+
+              <rect x="322" y="42" width="142" height="106" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-width="1.4" />
+              <text x="332" y="60" class="s-m" fill="var(--c-teal)">Pre-Norm+QK-Norm</text>
+              <text x="332" y="77" class="s-tag" fill="var(--ui-card-fg)">RMS(Q)·RMS(K)^T</text>
+              <text x="332" y="96" class="s-t">• 锁死 Q/K 范数上限</text>
+              <text x="332" y="112" class="s-t">• 彻底根治 Logit 爆炸</text>
+              <text x="332" y="128" class="s-t">• 大 LR &amp; FP8 稳收敛</text>
+
+              <!-- Chart: Attention Max Logit Growth Curve -->
+              <rect x="20" y="160" width="444" height="152" rx="6" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="30" y="179" class="s-m">百层万亿 Token 训练中 Attention Max Logit 演化对比</text>
+              <!-- Axes -->
+              <line x1="56" y1="286" x2="444" y2="286" stroke="var(--ui-muted-fg)" stroke-width="1.2" />
+              <line x1="56" y1="194" x2="56" y2="286" stroke="var(--ui-muted-fg)" stroke-width="1.2" />
+              <text x="26" y="204" class="s-tag" fill="var(--ui-muted-fg)">10³</text>
+              <text x="26" y="246" class="s-tag" fill="var(--ui-muted-fg)">10²</text>
+              <text x="26" y="286" class="s-tag" fill="var(--ui-muted-fg)">10¹</text>
+              <text x="356" y="302" class="s-t">训练步数 / 层深 →</text>
+
+              <!-- Danger zone threshold -->
+              <line x1="56" y1="214" x2="444" y2="214" stroke="var(--c-rose)" stroke-dasharray="4 3" stroke-opacity="0.6" />
+              <text x="298" y="209" class="s-tag" fill="var(--c-rose)">Softmax 熵坍缩 / NaN 警戒线</text>
+
+              <!-- Curve 1: Unconstrained Pre-Norm (spikes up) -->
+              <path d="M 58 278 C 140 272, 210 256, 260 220 C 295 198, 330 194, 360 194" fill="none" stroke="var(--c-rose)" stroke-width="2" />
+              <text x="158" y="232" class="s-tag" fill="var(--c-rose)">无 QK-Norm（Logit 飙升爆 Loss）</text>
+
+              <!-- Curve 2: QK-Norm / Softcap (stable flat) -->
+              <path d="M 58 278 C 140 268, 250 264, 438 262" fill="none" stroke="var(--c-teal)" stroke-width="2.2" />
+              <text x="218" y="278" class="s-tag" fill="var(--c-teal)">QK-Norm + 残差缩放 1/√(2L)（平稳有界）</text>
+
+              <!-- Right Panel: Activation Evolution & Residual Scaling -->
+              <rect x="488" y="8" width="364" height="316" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="500" y="29" class="s-h">② 激活函数演进与残差支路缩放机制</text>
+
+              <!-- ReLU -->
+              <rect x="500" y="42" width="340" height="58" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="510" y="60" class="s-m">A. ReLU：max(0, x)</text>
+              <text x="510" y="77" class="s-t">优点：计算极简、天然稀疏激活（利于端侧裁剪）</text>
+              <text x="510" y="92" class="s-t">缺陷：负半轴死神经元（Dead ReLU），零点不可导</text>
+
+              <!-- GELU -->
+              <rect x="500" y="108" width="340" height="58" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" stroke-opacity="0.45" />
+              <text x="510" y="126" class="s-m" fill="var(--c-blue)">B. GELU：x · Φ(x)（GPT-3 / BERT 经典）</text>
+              <text x="510" y="143" class="s-t">优点：全程平滑可微，负半轴保留小幅非零梯度</text>
+              <text x="510" y="158" class="s-t">缺陷：单路映射缺乏乘性门控交互，等参 PPL 弱于 GLU</text>
+
+              <!-- SwiGLU -->
+              <rect x="500" y="174" width="340" height="68" rx="5" fill="var(--tint-amber)" stroke="var(--c-amber)" stroke-width="1.4" />
+              <text x="510" y="192" class="s-m" fill="var(--c-amber)">C. SwiGLU：SiLU(xW_g) ⊙ (xW_u)（现代标配）</text>
+              <text x="510" y="209" class="s-t">• 双路乘性门控：W_g 动态控制 W_u 特征通断与幅值</text>
+              <text x="510" y="224" class="s-t">• 等参数等 FLOPs 下验证集 Loss 稳定优于 GELU/ReLU</text>
+              <text x="510" y="237" class="s-tag" fill="var(--c-amber)">注：SiLU(z) = z · σ(z)，平滑无界上行防梯度饱和</text>
+
+              <!-- Residual & Logit Stabilization Tricks -->
+              <rect x="500" y="250" width="340" height="62" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-opacity="0.55" />
+              <text x="510" y="268" class="s-m" fill="var(--c-violet)">③ 超深网络辅助稳态组合拳</text>
+              <text x="510" y="285" class="s-t">• <tspan font-weight="700" fill="var(--ui-card-fg)">残差输出初始化缩放</tspan>：W_O、W_down 标准差乘 1/√(2L)</text>
+              <text x="510" y="301" class="s-t">• <tspan font-weight="700" fill="var(--ui-card-fg)">Logit Soft-Cap / z-loss</tspan>：防末层 LM Head 数值溢爆</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-pain">为什么百层模型必须加 QK-Norm 或 Muon/Soft-Cap</div>在 Pre-Norm 架构下，随着训练推进和模型加深，残差主干方差逐层累积，导致 <code class="ic">Q·K^T</code> 点积绝对值失控（飙至数百上千），使 Softmax 坍缩成 One-Hot 脉冲引发 Loss Spike；<strong>QK-Norm</strong> 在旋转前直接归一化每个头的 Q/K，一劳永逸封死增长。</div>
+            <div class="tk-card"><div class="tk-kicker k-mech">Pre-Norm 与 Sandwich-Norm / Peri-Norm 的折中</div>纯 Pre-Norm 在 100+ 层下会出现“深层特征增长过快、顶层梯度占比下降”的 Representation Collapse；部分前沿模型引入 <strong>Peri-Norm（支路前后双 RMSNorm）</strong>，既保残差直通，又强制约束每层注入残差的幅值边界。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">RMSNorm 的硬件融合优势</div>RMSNorm 省去了 LayerNorm 中求均值 <code class="ic">μ</code> 的一次全局规约（Reduction），不仅减少约 10%~15% 算子耗时，更易于与残差加法（Fused Add + RMSNorm）合并为单次 HBM 读写内核。</div>
+          </div>
+        </div>
+
+        <!-- SVG 11 (4B): Native Multimodal Unified Backbone -->
+        <div class="visual-block" id="v4b">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 11</span>
+              <h3 class="vb-title">原生多模态统一底座架构（ViT Projector → Dynamic High-Res → Early-Fusion Unified Token）</h3>
+            </div>
+            <span class="vb-caption">从外挂视觉编码器拼接（Late Fusion），演进到任意长宽比动态高分切块，最终迈向图文音早期融合统一底座</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 330" role="img" aria-label="多模态架构三代演进：外挂 ViT Projector、Dynamic High-Res 与 Early-Fusion 原生统一底座图">
+              <!-- Column 1: Gen 1 Late Fusion (ViT + MLP Projector) -->
+              <rect x="8" y="8" width="262" height="314" rx="7" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="20" y="29" class="s-h">① 外挂视觉桥接（Late Fusion）</text>
+              <text x="20" y="45" class="s-t">代表：LLaVA 等早期图文拼接方案</text>
+
+              <rect x="20" y="58" width="112" height="42" rx="4" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="28" y="75" class="s-m" fill="var(--c-amber)">固定缩放图像</text>
+              <text x="28" y="91" class="s-tag" fill="var(--ui-muted-fg)">336×336 (变形)</text>
+
+              <rect x="142" y="58" width="116" height="42" rx="4" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="152" y="75" class="s-m">文本 Token</text>
+              <text x="152" y="91" class="s-tag" fill="var(--ui-muted-fg)">Embed(text)</text>
+
+              <path d="M 76 100 L 76 116" stroke="var(--c-amber)" stroke-width="1.5" />
+              <polygon points="72,113 80,113 76,119" fill="var(--c-amber)" />
+
+              <rect x="20" y="120" width="116" height="34" rx="4" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="27" y="141" class="s-tag" fill="var(--c-amber)">冻结 CLIP/SigLIP</text>
+
+              <path d="M 76 154 L 76 168" stroke="var(--c-amber)" stroke-width="1.5" />
+              <rect x="20" y="168" width="112" height="30" rx="4" fill="var(--ui-card)" stroke="var(--c-amber)" />
+              <text x="28" y="187" class="s-tag" fill="var(--c-amber)">2-Layer MLP 投影</text>
+
+              <!-- Concat into LLM -->
+              <path d="M 76 198 L 76 214 L 139 214 M 200 100 L 200 214 L 139 214 L 139 224" fill="none" stroke="var(--ui-muted-fg)" stroke-width="1.4" />
+              <polygon points="135,221 143,221 139,227" fill="var(--ui-muted-fg)" />
+
+              <rect x="20" y="228" width="238" height="34" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="48" y="249" class="s-m" fill="var(--c-blue)">纯文本 LLM 底座（仅理解）</text>
+
+              <rect x="20" y="272" width="238" height="38" rx="4" fill="var(--tint-rose)" />
+              <text x="28" y="288" class="s-tag" fill="var(--c-rose)">瓶颈：小字 OCR 糊、图文浅层对齐、</text>
+              <text x="28" y="302" class="s-t">不能原生生成图像/音频，且视觉特征损</text>
+
+              <!-- Column 2: Gen 2 Dynamic High-Res (AnyRes / NaViT) -->
+              <rect x="284" y="8" width="272" height="314" rx="7" fill="var(--ui-card)" stroke="var(--c-teal)" stroke-opacity="0.6" />
+              <text x="296" y="29" class="s-h" fill="var(--c-teal)">② 动态高分辨率（NaViT / AnyRes）</text>
+              <text x="296" y="45" class="s-t">代表：Qwen-VL / InternVL 工业主力</text>
+
+              <!-- Native aspect ratio image tiles -->
+              <rect x="296" y="58" width="248" height="58" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="306" y="75" class="s-m" fill="var(--c-teal)">原生任意长宽比切片 + 2D-RoPE / M-RoPE</text>
+              <rect x="306" y="84" width="44" height="22" rx="2" fill="var(--ui-card)" stroke="var(--c-teal)" /><text x="313" y="99" class="s-tag" fill="var(--c-teal)">Tile1</text>
+              <rect x="356" y="84" width="44" height="22" rx="2" fill="var(--ui-card)" stroke="var(--c-teal)" /><text x="363" y="99" class="s-tag" fill="var(--c-teal)">Tile2</text>
+              <rect x="406" y="84" width="44" height="22" rx="2" fill="var(--ui-card)" stroke="var(--c-teal)" /><text x="413" y="99" class="s-tag" fill="var(--c-teal)">Tile3</text>
+              <rect x="456" y="84" width="78" height="22" rx="2" fill="var(--ui-card)" stroke="var(--c-blue)" /><text x="464" y="99" class="s-tag" fill="var(--c-blue)">视频时序帧</text>
+
+              <path d="M 420 116 L 420 132" stroke="var(--c-teal)" stroke-width="1.5" />
+              <polygon points="416,129 424,129 420,135" fill="var(--c-teal)" />
+
+              <rect x="296" y="136" width="248" height="44" rx="5" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="306" y="154" class="s-m" fill="var(--c-teal)">Patch Merger / Pixel Shuffle (2×2 压缩)</text>
+              <text x="306" y="170" class="s-t">相邻 4 个 Patch 合并为 1 个 Token，控算力</text>
+
+              <path d="M 420 180 L 420 196" stroke="var(--c-teal)" stroke-width="1.5" />
+              <polygon points="416,193 424,193 420,199" fill="var(--c-teal)" />
+
+              <rect x="296" y="200" width="248" height="62" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="306" y="219" class="s-m" fill="var(--c-blue)">多模态 M-RoPE Transformer 联合训练</text>
+              <text x="306" y="236" class="s-tag" fill="var(--ui-card-fg)">M-RoPE = [时间 T | 高度 H | 宽度 W]</text>
+              <text x="306" y="253" class="s-t">精准感知长文档表格、GUI 坐标与小时级视频</text>
+
+              <rect x="296" y="272" width="248" height="38" rx="4" fill="var(--tint-teal)" />
+              <text x="304" y="288" class="s-tag" fill="var(--c-teal)">优势：OCR/图表/视频理解极强且训推成熟</text>
+              <text x="304" y="302" class="s-t">局限：视觉编码与语言底座仍分离，难原生生图</text>
+
+              <!-- Column 3: Gen 3 Early-Fusion Native Unified Backbone -->
+              <rect x="570" y="8" width="282" height="314" rx="7" fill="var(--tint-violet)" stroke="var(--c-violet)" stroke-width="1.5" />
+              <text x="582" y="29" class="s-h" fill="var(--c-violet)">③ 原生早期融合统一底座（Early-Fusion）</text>
+              <text x="582" y="45" class="s-t">图文音统一 Token 流 · 理解与生成一体化</text>
+
+              <!-- Unified Token Stream -->
+              <rect x="582" y="58" width="80" height="36" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="592" y="74" class="s-tag" fill="var(--c-blue)">Text BPE</text>
+              <text x="592" y="88" class="s-t">离散词元</text>
+
+              <rect x="670" y="58" width="84" height="36" rx="4" fill="var(--ui-card)" stroke="var(--c-violet)" />
+              <text x="678" y="74" class="s-tag" fill="var(--c-violet)">Img Patch</text>
+              <text x="678" y="88" class="s-t">VQ/连续潜态</text>
+
+              <rect x="762" y="58" width="78" height="36" rx="4" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="770" y="74" class="s-tag" fill="var(--c-teal)">Audio Tok</text>
+              <text x="770" y="88" class="s-t">声学/语义</text>
+
+              <path d="M 622 94 L 622 108 L 711 108 M 711 94 L 711 116 M 801 94 L 801 108 L 711 108" fill="none" stroke="var(--c-violet)" stroke-width="1.5" />
+              <polygon points="707,113 715,113 711,119" fill="var(--c-violet)" />
+
+              <!-- Unified Transformer / MoT -->
+              <rect x="582" y="120" width="258" height="74" rx="6" fill="var(--ui-card)" stroke="var(--c-violet)" stroke-width="1.5" />
+              <text x="592" y="139" class="s-m" fill="var(--c-violet)">单一共享骨干 / 模态解耦 MoT 架构</text>
+              <text x="592" y="157" class="s-t">• 全局自注意力直接做全模态深度交叉交互</text>
+              <text x="592" y="173" class="s-t">• 文本用 Causal Mask，图像块内用双向 Mask</text>
+              <text x="592" y="187" class="s-tag" fill="var(--c-violet)">MoT 模态解耦 FFN/投影：消模态冲突提算效</text>
+
+              <!-- Dual Output Heads -->
+              <path d="M 646 194 L 646 212 M 776 194 L 776 212" stroke="var(--c-violet)" stroke-width="1.5" />
+              <polygon points="642,209 650,209 646,215" fill="var(--c-violet)" />
+              <polygon points="772,209 780,209 776,215" fill="var(--c-violet)" />
+
+              <rect x="582" y="216" width="124" height="46" rx="4" fill="var(--ui-card)" stroke="var(--c-blue)" />
+              <text x="590" y="234" class="s-tag" fill="var(--c-blue)">自回归 LM Head</text>
+              <text x="590" y="251" class="s-t">Next-Token 文本/音频</text>
+
+              <rect x="716" y="216" width="124" height="46" rx="4" fill="var(--ui-card)" stroke="var(--c-rose)" />
+              <text x="724" y="234" class="s-tag" fill="var(--c-rose)">DiT / Flow 头</text>
+              <text x="724" y="251" class="s-t">连续扩散高清生图/视频</text>
+
+              <rect x="582" y="272" width="258" height="38" rx="4" fill="var(--ui-card)" stroke="var(--c-violet)" stroke-opacity="0.5" />
+              <text x="590" y="288" class="s-tag" fill="var(--c-violet)">代表：Chameleon / Transfusion / Omni</text>
+              <text x="590" y="302" class="s-t">终局：跨模态推理、端到端语音与图文混生</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-mech">M-RoPE（多维旋转位置编码）的核心巧妙</div>将单维 RoPE 通道拆分为 <code class="ic">(T, H, W)</code> 三段：纯文本 Token 三段填相同一维序号，完美退化回标准 1D-RoPE；遇到图片/视频帧时分别填入时间帧号与二维网格坐标，无需额外外挂位置嵌入。</div>
+            <div class="tk-card"><div class="tk-kicker k-pain">理解与生成统一时的“表征冲突”难题</div>视觉理解需要高度抽象的<strong>语义特征（如 SigLIP）</strong>，而高清生图需要保留像素纹理的<strong>低层重建特征（如 VAE）</strong>；强行用一套离散 VQ Tokenizer 往往顾此失彼，因此前沿普遍采用 <strong>双视觉编码 + Transfusion（自回归文本 + 连续扩散图像）</strong> 或 <strong>MoT 模态专家</strong>。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">训练稳定性：QK-Norm 在多模态中不可或缺</div>Early-Fusion 混训文本与视觉 Token 时，不同模态的特征范数分布迥异，极易在早期引发严重梯度尖峰；引入 <strong>QK-Norm + 按模态独立监控梯度范数</strong> 是稳定万亿级原生多模态训练的关键前提。</div>
+          </div>
+        </div>
+
+        <!-- SVG 12 (4C): Next-Gen Inference-Friendly Architectures (MTP / Block Diffusion / MoD) -->
+        <div class="visual-block" id="v4c">
+          <div class="vb-head">
+            <div class="vb-title-group">
+              <span class="vb-code">图 12</span>
+              <h3 class="vb-title">新一代推理友好架构趋势（MTP 多 Token 预测 / Block Diffusion / 自适应计算深度 MoD）</h3>
+            </div>
+            <span class="vb-caption">从底座设计阶段直接打破“单步仅吐 1 Token”与“简单词深算百层”的推理带宽枷锁</span>
+          </div>
+
+          <div class="svg-frame">
+            <svg viewBox="0 0 860 334" role="img" aria-label="MTP 多 Token 预测、Block Diffusion 块级并行解码与 Mixture-of-Depths 动态跳层计算原理图">
+              <!-- Panel 1: MTP (Multi-Token Prediction) -->
+              <rect x="8" y="8" width="286" height="318" rx="7" fill="var(--ui-card)" stroke="var(--c-blue)" stroke-width="1.4" />
+              <text x="20" y="29" class="s-h" fill="var(--c-blue)">① MTP（串行多 Token 预测）</text>
+              <text x="20" y="45" class="s-t">一次主干前向同时监督未来 D 个 Token</text>
+
+              <!-- Main Backbone -->
+              <rect x="20" y="58" width="262" height="44" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="32" y="76" class="s-m" fill="var(--c-blue)">Main Transformer 主干（深层全计算）</text>
+              <text x="32" y="93" class="s-tag" fill="var(--ui-card-fg)">输出隐态 h_t^0 → LM Head → 预测 t+1</text>
+
+              <!-- Arrow to MTP Module 1 -->
+              <path d="M 151 102 L 151 118" stroke="var(--c-blue)" stroke-width="1.6" />
+              <polygon points="147,115 155,115 151,121" fill="var(--c-blue)" />
+
+              <!-- MTP Module 1 -->
+              <rect x="20" y="122" width="262" height="48" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="30" y="140" class="s-m" fill="var(--c-teal)">MTP Module 1（仅 1 层轻量 Block）</text>
+              <text x="30" y="158" class="s-tag" fill="var(--ui-card-fg)">Proj([RMS(h_t^0) ; Emb(t+1)]) → 预测 t+2</text>
+
+              <!-- Arrow to MTP Module 2 -->
+              <path d="M 151 170 L 151 186" stroke="var(--c-teal)" stroke-width="1.6" />
+              <polygon points="147,183 155,183 151,189" fill="var(--c-teal)" />
+
+              <!-- MTP Module 2 -->
+              <rect x="20" y="190" width="262" height="44" rx="5" fill="var(--tint-teal)" stroke="var(--c-teal)" stroke-dasharray="4 2" />
+              <text x="30" y="208" class="s-m" fill="var(--c-teal)">MTP Module k（串行保因果链）</text>
+              <text x="30" y="224" class="s-t">共享主干 Embed 与 LM Head 权重，零膨胀</text>
+
+              <!-- Dual Benefit Box -->
+              <rect x="20" y="244" width="262" height="70" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="30" y="262" class="s-tag" fill="var(--c-blue)">★ 训练增益：稠密监督迫使主干提前规划</text>
+              <text x="30" y="279" class="s-tag" fill="var(--c-teal)">★ 推理红利：原生自投机解码（Self-Spec）</text>
+              <text x="30" y="296" class="s-t">免训外部 Draft 模型，单步验证接受 1.8~2.5 tok</text>
+
+              <!-- Panel 2: Block Diffusion LLM -->
+              <rect x="306" y="8" width="268" height="318" rx="7" fill="var(--ui-card)" stroke="var(--c-violet)" stroke-opacity="0.65" />
+              <text x="318" y="29" class="s-h" fill="var(--c-violet)">② Block Diffusion（块级扩散并行）</text>
+              <text x="318" y="45" class="s-t">块间自回归保 KV 缓存 · 块内并行去噪</text>
+
+              <!-- Block 1 (Committed KV) -->
+              <rect x="318" y="58" width="244" height="42" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="328" y="75" class="s-m">Block 1 ~ k−1（已定稿前缀）</text>
+              <text x="328" y="91" class="s-tag" fill="var(--c-blue)">[T1 T2 ... Tm] · 完整复用 KV Cache</text>
+
+              <path d="M 440 100 L 440 116" stroke="var(--c-violet)" stroke-width="1.6" />
+              <polygon points="436,113 444,113 440,119" fill="var(--c-violet)" />
+
+              <!-- Active Block Denoising Steps -->
+              <rect x="318" y="120" width="244" height="114" rx="5" fill="var(--tint-violet)" stroke="var(--c-violet)" />
+              <text x="328" y="138" class="s-m" fill="var(--c-violet)">当前 Block k（长 B=16~64 · 双向去噪）</text>
+
+              <rect x="328" y="148" width="224" height="22" rx="3" fill="var(--ui-card)" stroke="var(--c-violet)" />
+              <text x="336" y="163" class="s-tag" fill="var(--ui-muted-fg)">Step 0: [M] [M] [M] [M] [M] [M]</text>
+
+              <rect x="328" y="176" width="224" height="22" rx="3" fill="var(--ui-card)" stroke="var(--c-violet)" />
+              <text x="336" y="191" class="s-tag" fill="var(--c-violet)">Step 1: def [M] (x): [M] x*2</text>
+
+              <rect x="328" y="204" width="224" height="22" rx="3" fill="var(--ui-card)" stroke="var(--c-teal)" />
+              <text x="336" y="219" class="s-tag" fill="var(--c-teal)">Step 2: def f (x): return x*2 ✓</text>
+
+              <!-- Benefit Box -->
+              <rect x="318" y="244" width="244" height="70" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="328" y="262" class="s-tag" fill="var(--c-violet)">核心突破：打破 1-Token 串行依赖墙</text>
+              <text x="328" y="279" class="s-t">• 相比全序列扩散，支持变长与 KV 复用</text>
+              <text x="328" y="296" class="s-t">• 高置信词并行解锁，代码提速 3×~6×</text>
+
+              <!-- Panel 3: Mixture-of-Depths (MoD) / Adaptive Depth -->
+              <rect x="586" y="8" width="266" height="318" rx="7" fill="var(--ui-card)" stroke="var(--c-amber)" stroke-opacity="0.65" />
+              <text x="598" y="29" class="s-h" fill="var(--c-amber)">③ MoD / 自适应计算深度</text>
+              <text x="598" y="45" class="s-t">简单词跳过深层，难词/推理词满算力深算</text>
+
+              <!-- Token tokens incoming -->
+              <rect x="598" y="58" width="74" height="26" rx="4" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="606" y="75" class="s-tag" fill="var(--ui-muted-fg)">"的 / the"</text>
+
+              <rect x="682" y="58" width="74" height="26" rx="4" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="692" y="75" class="s-tag" fill="var(--c-amber)">关键推理词</text>
+
+              <rect x="766" y="58" width="74" height="26" rx="4" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="776" y="75" class="s-tag" fill="var(--c-amber)">核心实体</text>
+
+              <!-- Router Box -->
+              <path d="M 635 84 L 635 100 M 719 84 L 719 100 M 803 84 L 803 100" stroke="var(--c-amber)" stroke-width="1.3" />
+              <rect x="598" y="102" width="242" height="32" rx="4" fill="var(--tint-amber)" stroke="var(--c-amber)" />
+              <text x="608" y="122" class="s-tag" fill="var(--c-amber)">层路由器（Top-C 容量选路，如 C=50%）</text>
+
+              <!-- Left Bypass (Skip) vs Right Compute (Full Block) -->
+              <path d="M 635 134 L 635 208" stroke="var(--c-teal)" stroke-width="2" stroke-dasharray="4 2" />
+              <polygon points="631,205 639,205 635,211" fill="var(--c-teal)" />
+              <rect x="598" y="152" width="74" height="40" rx="4" fill="var(--tint-teal)" stroke="var(--c-teal)" />
+              <text x="608" y="169" class="s-tag" fill="var(--c-teal)">残差直跳</text>
+              <text x="608" y="184" class="s-t">0 FLOPs</text>
+
+              <path d="M 760 134 L 760 150" stroke="var(--c-amber)" stroke-width="1.6" />
+              <polygon points="756,147 764,147 760,153" fill="var(--c-amber)" />
+              <rect x="684" y="152" width="156" height="46" rx="5" fill="var(--tint-blue)" stroke="var(--c-blue)" />
+              <text x="694" y="170" class="s-m" fill="var(--c-blue)">Attn + FFN 全计算</text>
+              <text x="694" y="187" class="s-t">仅难词进层，KV 也减半</text>
+
+              <path d="M 760 198 L 760 212 L 719 212" fill="none" stroke="var(--c-blue)" stroke-width="1.5" />
+              <rect x="598" y="212" width="242" height="22" rx="4" fill="var(--ui-card)" stroke="var(--ui-border)" />
+              <text x="628" y="227" class="s-tag" fill="var(--ui-card-fg)">Scatter 汇聚进入下一层（静态张量形状）</text>
+
+              <!-- Benefit Box -->
+              <rect x="598" y="244" width="242" height="70" rx="5" fill="var(--tint-slate)" stroke="var(--ui-border)" />
+              <text x="608" y="262" class="s-tag" fill="var(--c-amber)">空间稀疏(MoE) → 深度稀疏(MoD/Loop)</text>
+              <text x="608" y="279" class="s-t">• 固定容量 Top-C 保证静态张量不损编译效率</text>
+              <text x="608" y="296" class="s-t">• 延伸方向：Recurrent Depth 循环深算难词</text>
+            </svg>
+          </div>
+
+          <div class="takeaway-row">
+            <div class="tk-card"><div class="tk-kicker k-mech">串行 MTP vs 独立平行多头的本质差异</div>早期并行预测头各自独立从 <code class="ic">h_t</code> 猜 <code class="ic">t+1, t+2, t+3</code>，缺乏词间条件依赖，容易猜出前后矛盾的词组；DeepSeek-V3 式 <strong>串行 MTP</strong> 把第 <code class="ic">k</code> 步 Embedding 拼入下一层，严格维护因果链，推理期可直接充当高接受率投机草稿头。</div>
+            <div class="tk-card"><div class="tk-kicker k-trade">Block Diffusion 的适用边界</div>在代码补全、JSON 结构化生成、文档改写等局部确定性高的场景中，Block Diffusion 可在 2~4 次去噪步内并行吐出 16~32 Token，显著拉高单请求 Decode 速度；但在高熵开放推理上仍需与自回归动态权衡块大小。</div>
+            <div class="tk-card"><div class="tk-kicker k-num">静态容量路由（Expert-Choice）的工程价值</div>MoD 若按动态阈值跳层会导致批内每个样本激活 Token 数不一致而破坏 GEMM 对齐；采用 <strong>Top-C 固定容量选择</strong>（推理期配合轻量因果分类器预测是否跳层），可在等质量下削减高达 40%~50% 前向 FLOPs。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 5: PRODUCTION ARCHITECTURE SELECTION MATRIX & ENGINEERING FAQ -->
+      <section class="chapter" id="ch5">
+        <div class="ch-head">
+          <div class="ch-title-wrap">
+            <span class="ch-badge p-rose">05</span>
+            <div>
+              <h2 class="ch-title">生产级底座架构选型对比矩阵 &amp; 工程权衡 FAQ</h2>
+              <div class="ch-sub">覆盖不同算力预算、上下文长度与并发吞吐目标的架构组合对照，以及核心工程取舍深度剖析</div>
+            </div>
+          </div>
+          <span class="pill p-rose">工程选型参考</span>
+        </div>
+
+        <div class="table-wrap" style="margin-top:0;">
+          <table class="matrix">
+            <thead>
+              <tr>
+                <th style="width:146px;">目标模型定位</th>
+                <th>注意力与长上下文方案</th>
+                <th>FFN 与稀疏/混合结构</th>
+                <th>核心优势与工程落地约束</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pill p-blue">7B~72B 通用 Dense</span></td>
+                <td data-label="注意力与长上下文方案">GQA (4:1~8:1) + QK-Norm + ABF/YaRN (128K)</td>
+                <td data-label="FFN 与稀疏/混合结构">SwiGLU (d_ff ≈ 8/3 d) + Pre-RMSNorm</td>
+                <td data-label="核心优势与工程落地约束">生态最全（vLLM/TRT-LLM 零改动跑满），显存部署简单；但超大规模下训练 FLOPs 与单 Token 推理成本线性攀升</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-teal">300B~1T 旗舰 MoE</span></td>
+                <td data-label="注意力与长上下文方案">MLA 低秩压缩 + Decoupled RoPE + YaRN</td>
+                <td data-label="FFN 与稀疏/混合结构">Shared + 细粒度 MoE (8/256) + Aux-Loss-Free + MTP</td>
+                <td data-label="核心优势与工程落地约束">单 Token 算力与 KV 显存双极致；强依赖大 EP + Node-Limited 路由、FlashMLA 内核与 FP8 块缩放基础设施</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-violet">1M+ 原生长上下文</span></td>
+                <td data-label="注意力与长上下文方案">NSA 三路原生稀疏 / MLA + Ring/USP 序列并行</td>
+                <td data-label="FFN 与稀疏/混合结构">细粒度 Sparse MoE + 渐进式长文继续预训练</td>
+                <td data-label="核心优势与工程落地约束">训推分布一致，百万长度 Prefill/Decode 均降一个量级；必须从预训练/中训早期即启用原生稀疏而非事后硬剪枝</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-amber">极高并发 Hybrid 底座</span></td>
+                <td data-label="注意力与长上下文方案">7:1 / 3:1 Interleaved（SSM/DeltaNet + Full GQA）</td>
+                <td data-label="FFN 与稀疏/混合结构">Mamba-2 SSD / Gated DeltaNet + MoE 交错</td>
+                <td data-label="核心优势与工程落地约束">削减 75%~88% KV-Cache，极适合海量长上下文高并发在线服务；需推理引擎同时管理 Paged KV 与固定 SSM State</td>
+              </tr>
+              <tr>
+                <td><span class="pill p-rose">原生多模态统一底座</span></td>
+                <td data-label="注意力与长上下文方案">M-RoPE (T,H,W) + 文本因果/图像块双向混合掩码</td>
+                <td data-label="FFN 与稀疏/混合结构">Early-Fusion MoT（模态路由）+ LM/DiT 双解码头</td>
+                <td data-label="核心优势与工程落地约束">图文音深度跨模态推理与生成一体；必须配 QK-Norm 与跨模态分桶 Packing 解决图像/视频 Token 序列方差失衡</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="qa-grid">
+          <div class="qa-item">
+            <div class="qa-q">Q1 · 中小规模模型（7B~32B）该用 GQA 还是直接上 MLA？</div>
+            <ol class="qa-steps">
+              <li><strong>算子形状与收益边界</strong>：MLA 的核心红利在于“头数极多（如 64~128 头）且超长上下文高并发”时将 KV 压缩 10× 以上；而 7B~14B 模型本身仅 32 头、GQA-4 或 GQA-8 的 KV 已经很小，MLA 吸收形态的 <code class="ic">576</code> 维计算反而可能增加低并发单步计算开销。</li>
+              <li><strong>工程选型建议</strong>：32B 以下面向通用推理生态优先 <strong>GQA + QK-Norm + FP8 KV Cache</strong>；当模型迈向 100B+ 或强需求 128K~1M 高并发推理时，<strong>MLA</strong> 的显存与吞吐优势呈数量级放大。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>MLA 是大头数、超长上下文高并发场景的杀手锏；中小规模模型采用 GQA 在生态兼容性与低并发延迟上更具性价比。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q2 · Sparse MoE 专家越细粒度越好吗？切分到 512 或 1024 个专家会撞什么墙？</div>
+            <ol class="qa-steps">
+              <li><strong>算子碎片与 Grouped GEMM 墙</strong>：专家切得过细后，单个专家单步收到的 Token 数太少、矩阵隐藏维 <code class="ic">d_expert</code> 过窄，导致 GPU Grouped GEMM 算术强度跌破 Roofline 拐点，退化为权重读取受限（Memory-Bound）。</li>
+              <li><strong>路由通信与显存碎片</strong>：Top-K 同步放大后，单 Token 跨卡 All-to-All 扇出增加、路由权重与调度元数据开销上升。工业界当前甜点集中在 <strong>64~256 个细粒度专家、激活率 5%~15%、单专家隐藏维对齐 1024~2048</strong>。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>细粒度 MoE 存在明确的硬件效率拐点，必须围绕单卡单专家的最小 GEMM Tile 饱和度做联合设计。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q3 · 为什么很多模型宣称支持 128K/1M 上下文，但实际中段检索（Lost in the Middle）掉点严重？</div>
+            <ol class="qa-steps">
+              <li><strong>仅改位置编码不补有效长程数据</strong>：单纯用 PI/YaRN 拉伸 RoPE 只能让 PPL 不炸，但若训练语料里绝大多数长样本只是把短文档简单拼接、缺乏跨十万字的真实因果依赖，注意力头从未学会远程检索。</li>
+              <li><strong>Softmax 熵稀释与训练长度不足</strong>：有效上下文长度（Effective Context Length）通常明显短于名义窗口；需在继续预训练中混入高比例 <strong>代码仓跨文件依赖、长文多跳推理合成数据</strong>，并叠加温度缩放或原生稀疏注意力（NSA）过滤噪声干扰。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>评估长上下文绝不能只看 PPL 或单针 NIAH，必须以 RULER 多针关联、多跳追踪与长程代码归因为验收准绳。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q4 · Hybrid 混合底座（Full Attention + SSM）如何确定最优交错比例，且放在哪些层最关键？</div>
+            <ol class="qa-steps">
+              <li><strong>配比与位置规律</strong>：实证表明 <strong>3:1 到 7:1（Linear/SSM : Full Attn）</strong> 是精度与 KV 显存的最佳折中；且首层与末层附近保留周期性 Full Attention（而非全堆在开头或结尾），能最有效把控跨层语义汇聚。</li>
+              <li><strong>状态维度匹配</strong>：如果为了极限省显存把 SSM/DeltaNet 的状态维 <code class="ic">d_state</code> 压得太小，会迫使模型在 Full Attention 锚点层发生信息瓶颈；需通过 <strong>Mamba-2 SSD / Gated DeltaNet</strong> 维持足够的状态矩阵容量（如 128 维）。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>Hybrid 并非简单拼装，必须用周期性 Full Attention 作为“无损随机访问锚点”与足够宽的线性状态协同工作。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q5 · 百层大模型开启 FP8 训练频发 Loss Spike，架构层面有哪些一劳永逸的防线？</div>
+            <ol class="qa-steps">
+              <li><strong>卡死 Attention Logit 与异常值源头</strong>：在架构中强制内置 <strong>QK-Norm</strong>（防止点积随深度增长）、对输出投影 <code class="ic">W_O / W_down</code> 应用 <code class="ic">1/√(2L)</code> 残差初始化缩放，并在 LM Head 加轻量 <strong>z-loss</strong> 抑制末尾 Logit 漂移。</li>
+              <li><strong>保留关键算子高精度</strong>：RMSNorm、Softmax、RoPE 旋转、MoE Router 门控以及主干残差累加（Residual Stream）必须维持 <strong>FP32 / BF16</strong>，切勿为了省少量算力将其强压入 FP8。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>与其在万卡训练中途频繁手动降 LR 回滚，不如在架构定型阶段用 QK-Norm + 残差缩放彻底消除数值发散诱因。</div>
+          </div>
+
+          <div class="qa-item">
+            <div class="qa-q">Q6 · 预训练引入 MTP（Multi-Token Prediction）会拖慢多少训练吞吐？推理阶段怎么把收益吃干抹净？</div>
+            <ol class="qa-steps">
+              <li><strong>训练开销极低且可丢弃</strong>：当预测深度设为 <code class="ic">D=1</code>（额外预测 <code class="ic">t+2</code>）时，仅增加 1 层轻量 Transformer 块，相对 60~80 层主干的 FLOPs 增量不到 <strong>3%~5%</strong>，却能带来更稠密的梯度监督与更强的长程表征。</li>
+              <li><strong>推理期零成本变身投机草稿</strong>：推理部署时直接复用 MTP 模块连续猜出 1~3 个草稿 Token，由主干一次并行前向验证；在代码与结构化输出上接受率可达 <strong>80%~90%</strong>，低并发延迟直接降低 1.5×~2.2×，且数学输出分布与原模型严格无损一致。</li>
+            </ol>
+            <div class="qa-win"><b>关键结论：</b>MTP 是典型的“训练花 3% 算力换取精度提升 + 推理白赚原生投机加速”的高杠杆架构设计。</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var themeBtn = document.getElementById('themeToggle');
+      function syncTheme() {
+        if (!themeBtn) return;
+        var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        themeBtn.textContent = isDark ? '浅色模式' : '深色模式';
+      }
+      if (themeBtn) {
+        syncTheme();
+        themeBtn.addEventListener('click', function () {
+          var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+          if (isDark) {
+            document.documentElement.removeAttribute('data-theme');
+            try { localStorage.setItem('maas-handbook-theme', 'light'); } catch (e) {}
+          } else {
+            document.documentElement.setAttribute('data-theme', 'dark');
+            try { localStorage.setItem('maas-handbook-theme', 'dark'); } catch (e) {}
+          }
+          syncTheme();
+        });
+      }
+
+      var links = Array.prototype.slice.call(document.querySelectorAll('.toc-link, .toc-sub'));
+      links.forEach(function (a) {
+        a.addEventListener('click', function () {
+          links.forEach(function (x) { x.classList.remove('is-active'); });
+          a.classList.add('is-active');
+        });
+      });
+
+      if ('IntersectionObserver' in window && document.documentElement.classList.contains('is-standalone')) {
+        var targets = links.map(function (a) {
+          var id = (a.getAttribute('href') || '').slice(1);
+          return { link: a, el: document.getElementById(id) };
+        }).filter(function (t) { return t.el; });
+
+        var obs = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              var found = targets.find(function (t) { return t.el === entry.target; });
+              if (found) {
+                links.forEach(function (x) { x.classList.remove('is-active'); });
+                found.link.classList.add('is-active');
+              }
+            }
+          });
+        }, { rootMargin: '-12% 0px -75% 0px', threshold: 0 });
+
+        targets.forEach(function (t) { obs.observe(t.el); });
+      }
+    })();
+  </script>
+</body>
+</html>

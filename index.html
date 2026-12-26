@@ -276,7 +276,7 @@
 
     .roadmap-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
     }
     .road-card {
@@ -344,7 +344,7 @@
 
     <div class="section-head">
       <h2 class="section-title">已上线专题</h2>
-      <span class="section-meta">点击专题卡片进入完整图文手册（6 篇已发布）</span>
+      <span class="section-meta">点击专题卡片进入完整图文手册（7 篇已发布）</span>
     </div>
 
     <div class="featured-list">
@@ -467,19 +467,34 @@
           <div class="mini-mod"><strong>04~05 · 稳定、多模态与选型</strong>Pre/QK-Norm &amp; SwiGLU · 原生多模态统一 · MTP/Block Diffusion/MoD · FAQ</div>
         </div>
       </a>
+
+      <a class="featured-card" href="topics/data-engineering-corpus/index.html">
+        <div>
+          <div class="fc-meta">
+            <span class="pill p-blue">专题 07</span>
+            <span class="pill p-live">已上线 · 12 张核心原理图</span>
+          </div>
+          <h3 class="fc-title">数据工程与语料治理：万亿 Token 清洗去重、配比 Scaling Law 与合成数据飞轮图解</h3>
+          <p class="fc-desc">
+            面向 PB 级原始语料到万亿 Token 高密度训练集的系统工程参考，完整图解全生命周期四层数据架构、Data Scaling Law 与推理最优过度训练、多级解析清洗漏斗、Exact / MinHash LSH / SemDedup 三级分布式去重、模型驱动质量打分、DoReMi / RegMix 配比寻优与退火课程、Byte-Level BPE 词表压缩、仓库级代码依赖拓扑与公式规范化、SFT / RLVR 后训练分桶、可验证合成数据飞轮、Stateful Streaming DataLoader，以及端到端血缘与反污染治理。
+          </p>
+          <span class="fc-cta">进入数据工程与语料治理专题 →</span>
+        </div>
+        <div class="fc-topics">
+          <div class="mini-mod"><strong>00~01 · 规模、清洗与去重</strong>四层全景架构 · Data Scaling Law · PB→15T 漏斗 · 三级分布式去重</div>
+          <div class="mini-mod"><strong>02 · 打分、配比与分词</strong>Edu/DCLM 模型打分 · DoReMi/RegMix 与退火 · Byte-BPE 词表权衡</div>
+          <div class="mini-mod"><strong>03 · 专业语料与合成飞轮</strong>Repo 依赖拓扑 &amp; 公式化 · SFT/RLVR 黄金分桶 · 防模型坍塌飞轮</div>
+          <div class="mini-mod"><strong>04~05 · 流式引擎与合规</strong>Stateful MMap 零等待流 · 不可变血缘与反污染墙 · 选型与排障 FAQ</div>
+        </div>
+      </a>
     </div>
 
     <div class="section-head">
       <h2 class="section-title">规划中专题</h2>
-      <span class="section-meta">其余 3 大核心专题按统一图解规范持续扩展</span>
+      <span class="section-meta">其余 2 大核心专题按统一图解规范持续扩展</span>
     </div>
 
     <div class="roadmap-grid">
-      <article class="road-card">
-        <div class="road-top"><span class="road-num">专题 07</span><span class="pill p-plan">规划中</span></div>
-        <h3 class="road-title">数据工程与语料治理</h3>
-        <p class="road-desc">万亿 Token 清洗去重与配比 Scaling Law、Tokenizer 压缩、合成数据飞轮与合规血缘。</p>
-      </article>
       <article class="road-card">
         <div class="road-top"><span class="road-num">专题 08</span><span class="pill p-plan">规划中</span></div>
         <h3 class="road-title">AI 算力基础设施与互联存储</h3>

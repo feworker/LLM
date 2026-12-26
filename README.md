@@ -15,7 +15,7 @@
 | 04 | **Agent 系统与工具编排** | 已上线 | [`topics/agent-orchestration/index.html`](topics/agent-orchestration/index.html) | Agent 四层全景架构、Workflow DAG / ReAct / Plan-and-Execute / 持久化图状态机演进、上下文工程与 KV-Cache 前缀命中优化（分层压缩与 Artifact 指针外置）、约束解码 / 语义路由懒加载 / MCP 标准化协议、多工具并行扇出与幂等重试、Container / gVisor / Firecracker MicroVM / WASM 安全沙箱隔离、Durable Execution 断点续跑与零算力挂起、Working / Episodic / Semantic / Procedural 四级记忆架构、Coordinator-Subagent / Swarm / A2A 多 Agent 协同与上下文隔离、间接 Prompt Injection 五层防御与 HITL 权限分级、OpenTelemetry Trajectory 追踪与死循环/预算熔断、离线评测与线上轨迹自演化飞轮 |
 | 05 | **评测体系与安全治理** | 已上线 | [`topics/eval-safety-governance/index.html`](topics/eval-safety-governance/index.html) | 四层评测与安全全景架构、评测金字塔与多维指标、数据污染检测（N-gram / MinHash / Min-K% Prob）与动态活题基准、LLM-as-a-Judge 五大偏置消除与多模型 Jury 校准、EvalOps 多级回归门禁与 Bootstrap/McNemar 显著性拦截、线上影子流量与 Bradley-Terry Elo 双盲评测、三段式原子事实核查（Claim Decomposition / NLI / Citation）、OWASP LLM Top 10 攻击面防御、&lt;15ms 输入并行 + 流式滑窗输出安全护栏、自动化红队攻防与对齐飞轮、PII 可逆脱敏 / 多租户硬隔离 / Zero Data Retention、红绿词表统计水印（Z-Score）/ C2PA 与企业级 AI 治理签核 |
 | 06 | **模型核心架构与长上下文演进** | 已上线 | [`topics/model-architecture-long-context/index.html`](topics/model-architecture-long-context/index.html) | 大模型核心架构演进全景、现代 Decoder-Only Block 张量流与算子拆解（Pre-RMSNorm / SwiGLU / QK-Norm）、注意力 KV-Cache 压缩（MHA / MQA / GQA / MLA 低秩潜向量与权重吸收）、细粒度 Sparse MoE 与 Aux-Loss-Free 动态偏置均衡、RoPE / PI / NTK-Aware / YaRN 长上下文外推、StreamingLLM 与 NSA 原生稀疏注意力、FlashAttention-2/3 与 Ring Attention 序列并行、Mamba / Mamba-2 SSD 结构化对偶、Hybrid Full Attention + Linear/SSM 交错底座、超深网络数值稳定性、原生多模态 Early-Fusion 统一底座，以及 MTP / Block Diffusion / MoD 推理友好架构 |
-| 07 | 数据工程与语料治理 | 规划中 | — | 万亿 Token 清洗去重与配比 Scaling Law、Tokenizer 压缩、合成数据飞轮与合规血缘 |
+| 07 | **数据工程与语料治理** | 已上线 | [`topics/data-engineering-corpus/index.html`](topics/data-engineering-corpus/index.html) | 大模型全生命周期数据工程四层全景、Data Scaling Law 与推理最优 Over-Training 及破墙路径、PB → 15T 多级解析与启发式清洗漏斗、Exact Hash / MinHash LSH / SemDedup 三级分布式去重引擎、KenLM / FastText / LLM Edu 模型驱动质量打分与防偏置、DoReMi / RegMix 配比寻优与 WSD 课程退火、Byte-Level BPE 预分词正则与词表压缩权衡、仓库级代码依赖拓扑拼接与 PDF/LaTeX 公式标准化、SFT 多样性/复杂度筛选与 RLVR 黄金难度分桶、可验证合成数据飞轮与防 Model Collapse、PB 级 Stateful Streaming DataLoader 零等待预取，以及不可变数据血缘、版权撤回与评测集反污染隔离墙 |
 | 08 | AI 算力基础设施与互联存储 | 规划中 | — | GPU / NPU 微架构与集群拓扑、NVLink / IB / RoCEv2 集合通信、高吞吐存储与故障自愈 |
 | 09 | 模型压缩、量化与端侧推理 | 规划中 | — | PTQ / QAT、FP8 / INT4 / AWQ / KV 量化、知识蒸馏剪枝与端侧 NPU 异构部署 |
 
@@ -36,8 +36,10 @@ LLM/
     │   └── index.html                # 专题 04：Agent 系统与工具编排原理图解（12 张内联 SVG）
     ├── eval-safety-governance/
     │   └── index.html                # 专题 05：评测体系与安全治理原理图解（12 张内联 SVG）
-    └── model-architecture-long-context/
-        └── index.html                # 专题 06：模型核心架构与长上下文演进原理图解（12 张内联 SVG）
+    ├── model-architecture-long-context/
+    │   └── index.html                # 专题 06：模型核心架构与长上下文演进原理图解（12 张内联 SVG）
+    └── data-engineering-corpus/
+        └── index.html                # 专题 07：数据工程与语料治理原理图解（12 张内联 SVG）
 ```
 
 ## 本地阅读

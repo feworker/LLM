@@ -12,7 +12,7 @@
 | 01 | **MaaS 平台及服务** | 已上线 | [`topics/maas-platform/index.html`](topics/maas-platform/index.html) | 四层分层架构、Roofline 硬件本质、PD 分离、PagedAttention / RadixAttention / 分层 KV、MoE 大 EP + TBO + EPLB、投机解码、KV 感知路由与 24h 潮汐混部、两阶段 Token 流控与 PTU 隔离、Multi-LoRA 与 EvalOps、6 段延迟拆解与流式风控、Agentic / 多模态演进 |
 | 02 | **预训练与分布式并行** | 已上线 | [`topics/pretraining-distributed/index.html`](topics/pretraining-distributed/index.html) | 万卡四层训练全景、16Ψ 显存账本与 Scaling Law / MFU 拆解、ZeRO-1/2/3 与 FSDP、TP+SP 算子切分、PP 流水线气泡消除（GPipe / 1F1B / VPP / ZeroBubble / DualPipe）、CP 长序列并行（Ring Attention vs Ulysses / USP）、MoE EP 与 Aux-Loss-Free 负载均衡、三级计算通信重叠、FP8 细粒度 Scaling、FlashAttention 与选择性重计算、NVSwitch / Rail-IB 拓扑映射与 Ring/Tree/NVLS、万卡故障容错、异步三级快照与 Loss Spike 数值稳定闭环 |
 | 03 | **后训练与强化学习（SFT / RLVR）** | 已上线 | [`topics/post-training-rlvr/index.html`](topics/post-training-rlvr/index.html) | 后训练四层全景架构、Base→SFT→RLHF→RLVR 长思考涌现链路、SFT Sequence Packing 与块对角/回复掩码、PPO / GRPO / DPO 对齐算法对比、RLVR 数学符号与 gVisor/Firecracker 高并发代码沙箱流水线、分离式 vs 共置混布 HybridEngine、Rollout 长尾 Straggler 治理与 Partial Rollout/投机加速、Actor 权重秒级热同步（CUDA IPC + NCCL Broadcast）、有界陈旧度异步 Off-Policy RL 与 Dual-Clip、PRM/ORM 与 Dr.GRPO/DAPO 优势纠偏、Reward Hacking/熵坍缩/KL 失控治理闭环、多阶段推理配方与合成数据飞轮 |
-| 04 | Agent 系统与工具编排 | 规划中 | — | 上下文工程、沙箱隔离、长程状态管理与记忆架构 |
+| 04 | **Agent 系统与工具编排** | 已上线 | [`topics/agent-orchestration/index.html`](topics/agent-orchestration/index.html) | Agent 四层全景架构、Workflow DAG / ReAct / Plan-and-Execute / 持久化图状态机演进、上下文工程与 KV-Cache 前缀命中优化（分层压缩与 Artifact 指针外置）、约束解码 / 语义路由懒加载 / MCP 标准化协议、多工具并行扇出与幂等重试、Container / gVisor / Firecracker MicroVM / WASM 安全沙箱隔离、Durable Execution 断点续跑与零算力挂起、Working / Episodic / Semantic / Procedural 四级记忆架构、Coordinator-Subagent / Swarm / A2A 多 Agent 协同与上下文隔离、间接 Prompt Injection 五层防御与 HITL 权限分级、OpenTelemetry Trajectory 追踪与死循环/预算熔断、离线评测与线上轨迹自演化飞轮 |
 | 05 | **评测体系与安全治理** | 已上线 | [`topics/eval-safety-governance/index.html`](topics/eval-safety-governance/index.html) | 四层评测与安全全景架构、评测金字塔与多维指标、数据污染检测（N-gram / MinHash / Min-K% Prob）与动态活题基准、LLM-as-a-Judge 五大偏置消除与多模型 Jury 校准、EvalOps 多级回归门禁与 Bootstrap/McNemar 显著性拦截、线上影子流量与 Bradley-Terry Elo 双盲评测、三段式原子事实核查（Claim Decomposition / NLI / Citation）、OWASP LLM Top 10 攻击面防御、&lt;15ms 输入并行 + 流式滑窗输出安全护栏、自动化红队攻防与对齐飞轮、PII 可逆脱敏 / 多租户硬隔离 / Zero Data Retention、红绿词表统计水印（Z-Score）/ C2PA 与企业级 AI 治理签核 |
 | 06 | 模型核心架构与长上下文演进 | 规划中 | — | Transformer 底座、GQA / MLA、Sparse MoE、RoPE 与 Ring Attention、原生多模态与 Hybrid 架构 |
 | 07 | 数据工程与语料治理 | 规划中 | — | 万亿 Token 清洗去重与配比 Scaling Law、Tokenizer 压缩、合成数据飞轮与合规血缘 |
@@ -32,6 +32,8 @@ LLM/
     │   └── index.html                # 专题 02：预训练与分布式并行原理图解（12 张内联 SVG）
     ├── post-training-rlvr/
     │   └── index.html                # 专题 03：后训练与强化学习（SFT / RLVR）原理图解（12 张内联 SVG）
+    ├── agent-orchestration/
+    │   └── index.html                # 专题 04：Agent 系统与工具编排原理图解（12 张内联 SVG）
     └── eval-safety-governance/
         └── index.html                # 专题 05：评测体系与安全治理原理图解（12 张内联 SVG）
 ```
